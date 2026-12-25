@@ -412,6 +412,29 @@ app.post("/api/webhooks/mercadopago", async (c) => {
   const dataId = String(body.data?.id ?? "");
   if (!dataId) return c.json({ ok: true });
 
+  // En modo mock no hay API de Mercado Pago que consultar: el pago simulado
+  // usa el id `mock-pay-<orderId>`. Se procesa localmente y de forma idempotente.
+  if (mercadoPagoMockEnabled(c.env)) {
+    if (body.type !== "payment" && body.action !== "payment.updated") {
+      return c.json({ ok: true });
+    }
+    if (!dataId.startsWith("mock-pay-")) return c.json({ ok: true });
+    const mockOrderId = dataId.slice("mock-pay-".length);
+    const mockOrder = await c.env.DB.prepare(
+      "SELECT id, price_ars FROM orders WHERE id = ?",
+    )
+      .bind(mockOrderId)
+      .first<{ id: string; price_ars: number }>();
+    if (!mockOrder) return c.json({ ok: true });
+    const result = await markOrderPaid(
+      c.env,
+      mockOrder.id,
+      dataId,
+      mockOrder.price_ars,
+    );
+    return c.json({ ok: true, result });
+  }
+
   const valid = await verifyMpWebhookSignatureAsync(c.env, c.req.raw.headers, dataId);
   if (!valid) return jsonErr("Firma inválida.", 401);
 
