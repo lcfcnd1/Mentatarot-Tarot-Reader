@@ -471,11 +471,19 @@ app.post("/api/orders/:id/generate", async (c) => {
   if (order.status !== "paid" && order.status !== "failed") {
     if (order.status === "completed") {
       const existing = await c.env.DB.prepare(
-        "SELECT * FROM readings WHERE order_id = ?",
+        "SELECT id, cards_json, content_json FROM readings WHERE order_id = ?",
       )
         .bind(orderId)
-        .first();
-      return c.json({ reading: existing });
+        .first<{ id: string; cards_json: string; content_json: string }>();
+      if (existing) {
+        return c.json({
+          reading: {
+            id: existing.id,
+            cards: JSON.parse(existing.cards_json) as unknown,
+            content: JSON.parse(existing.content_json) as unknown,
+          },
+        });
+      }
     }
     return jsonErr("El pago todavía no se confirmó.", 402);
   }
