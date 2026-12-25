@@ -44,6 +44,6 @@ npm run build
 5. Google OAuth redirect → `${APP_URL}/api/auth/google/callback`.
 6. Sin `MERCADOPAGO_MOCK` en producción.
 
-## Licencia
+## Licencia y uso de marca
 
-Privado © MentaTarot.
+El autor cuenta con permisos para usar el nombre **MentaTarot** en este proyecto y su código fuente. © MentaTarot.
