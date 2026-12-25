@@ -29,6 +29,7 @@ export function AdminPanel() {
   const [selected, setSelected] = useState<string | null>(null);
   const [fields, setFields] = useState<FieldRow[]>([]);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [creating, setCreating] = useState(false);
 
   if (!user?.isAdmin) return <Navigate to="/lecturas" replace />;
 
@@ -67,6 +68,13 @@ export function AdminPanel() {
       <h1 className="font-display text-3xl text-primary">Administración</h1>
       <div className="mt-8 grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
+          <button
+            type="button"
+            className="m3-tonal-button w-full"
+            onClick={() => setCreating((v) => !v)}
+          >
+            {creating ? "Cancelar" : "Nueva lectura"}
+          </button>
           {types.map((t) => (
             <button
               key={t.id}
@@ -82,7 +90,16 @@ export function AdminPanel() {
           ))}
         </aside>
 
-        {selectedType ? (
+        {creating ? (
+          <NewReadingTypeForm
+            onCreated={async (id) => {
+              await load();
+              setCreating(false);
+              setSelected(id);
+              setTab("edit");
+            }}
+          />
+        ) : selectedType ? (
           <div>
             <div className="flex gap-2">
               {(["edit", "preview"] as const).map((t) => (
@@ -261,6 +278,108 @@ export function AdminPanel() {
         )}
       </div>
     </div>
+  );
+}
+
+function slugify(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function NewReadingTypeForm({ onCreated }: { onCreated: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
+  const [cardCount, setCardCount] = useState("3");
+  const [guide, setGuide] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const priceNum = Number(price);
+    const cardsNum = Number(cardCount);
+    if (!name.trim() || !description.trim() || !guide.trim()) {
+      setError("Completá nombre, descripción y guía de interpretación.");
+      return;
+    }
+    if (!Number.isInteger(priceNum) || priceNum <= 0) {
+      setError("El precio tiene que ser un número entero mayor a 0.");
+      return;
+    }
+    if (!Number.isInteger(cardsNum) || cardsNum < 1 || cardsNum > 78) {
+      setError("La cantidad de cartas tiene que estar entre 1 y 78.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { id } = await api.admin.createType({
+        slug: `${slugify(name) || "lectura"}-${Date.now().toString(36)}`,
+        name: name.trim(),
+        description: description.trim(),
+        price_ars: priceNum,
+        card_count: cardsNum,
+        prompt_template: guide.trim(),
+        active: 1,
+        sort_order: 99,
+      });
+      onCreated(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No pudimos crear la lectura.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <h2 className="font-display text-2xl text-primary">Nueva lectura</h2>
+      <input
+        className="m3-outlined-field"
+        placeholder="Nombre de la lectura"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <textarea
+        className="m3-outlined-field min-h-[80px]"
+        placeholder="Descripción para el catálogo"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <input
+          type="number"
+          className="m3-outlined-field"
+          placeholder="Precio en ARS"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+        />
+        <input
+          type="number"
+          className="m3-outlined-field"
+          placeholder="Cantidad de cartas"
+          value={cardCount}
+          onChange={(e) => setCardCount(e.target.value)}
+        />
+      </div>
+      <label className="block">
+        <span className="text-sm text-onSurfaceVariant">Guía de interpretación</span>
+        <textarea
+          className="m3-outlined-field mt-2 min-h-[160px] font-mono text-sm"
+          value={guide}
+          onChange={(e) => setGuide(e.target.value)}
+        />
+      </label>
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      <button type="submit" className="m3-filled-button" disabled={saving}>
+        {saving ? "Creando…" : "Crear lectura"}
+      </button>
+    </form>
   );
 }
 
