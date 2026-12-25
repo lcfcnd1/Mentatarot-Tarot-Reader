@@ -387,12 +387,15 @@ app.post("/api/orders/:id/mock-pay", async (c) => {
   }
   const userOrRes = requireUser(c);
   if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
 
   const orderId = c.req.param("id");
   const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
     .bind(orderId)
     .first<OrderRow>();
-  if (!order) return jsonErr("Pedido no encontrado.", 404);
+  if (!order || order.user_id !== user.id) {
+    return jsonErr("Pedido no encontrado.", 404);
+  }
 
   const paymentId = `mock-pay-${orderId}`;
   await markOrderPaid(c.env, orderId, paymentId, order.price_ars);
