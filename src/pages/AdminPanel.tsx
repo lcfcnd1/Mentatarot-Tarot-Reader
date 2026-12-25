@@ -408,7 +408,7 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
 
   return (
     // <div> en vez de <form>: está dentro del <form> de edición y los formularios
-    // anidados son HTML inválido (el navegador descarta el interno y el botón
+    // anidados son HTML inválido (el navegador descarta el interno y el control de envío
     // terminaba enviando el formulario externo, recargando la página).
     <div
       className="mt-4 flex flex-wrap gap-2"
@@ -424,7 +424,6 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
         placeholder="Etiqueta del campo"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
-        required
       />
       <select
         className="m3-outlined-field w-auto"
