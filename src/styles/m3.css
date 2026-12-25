@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  --app-name: "mentatarot";
   --md-sys-color-primary: #8fd8be;
   --md-sys-color-on-primary: #00382a;
   --md-sys-color-primary-container: #1f5344;
