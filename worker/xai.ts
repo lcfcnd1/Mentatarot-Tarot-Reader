@@ -56,7 +56,8 @@ ${answersText}
 Cartas tiradas:
 ${cardsText}`;
 
-  const res = await fetch("https://api.x.ai/v1/chat/completions", {
+  const baseUrl = (env.XAI_BASE_URL || "https://api.x.ai").replace(/\/+$/, "");
+  const res = await fetch(`${baseUrl}/v1/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

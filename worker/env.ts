@@ -11,6 +11,8 @@ export interface Env {
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   MERCADOPAGO_MOCK?: string;
   XAI_API_KEY?: string;
+  /** Base opcional del servicio de lectura (por defecto https://api.x.ai). Útil para pruebas locales. */
+  XAI_BASE_URL?: string;
   XAI_MODEL?: string;
 }
 
