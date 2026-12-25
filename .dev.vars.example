@@ -1,0 +1,28 @@
+# Copiá este archivo a .dev.vars y completá los valores (nunca lo commitees).
+
+# URL pública de la app (sin barra final). Usada en CORS, OAuth, Mercado Pago y emails.
+APP_URL=http://localhost:5173
+
+# Orígenes CORS adicionales separados por coma (opcional)
+# CORS_ORIGINS=
+
+# Secreto para firmar cookies de sesión (mínimo 32 caracteres aleatorios)
+SESSION_SECRET=dev-session-secret-change-me-32chars
+
+# Emails de administradores separados por coma
+ADMIN_EMAILS=admin@example.com
+
+# Google OAuth (opcional — si faltan, se oculta el botón de Google)
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+
+# Mercado Pago
+# MERCADOPAGO_ACCESS_TOKEN=
+# MERCADOPAGO_WEBHOOK_SECRET=
+
+# Desarrollo: mock de pagos sin credenciales reales (true solo en local)
+MERCADOPAGO_MOCK=true
+
+# xAI (solo backend — nunca mostrar en UI)
+# XAI_API_KEY=
+# XAI_MODEL=grok-4-1-fast

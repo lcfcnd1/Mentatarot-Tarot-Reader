@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --md-sys-color-primary: #8fd8be;
+  --md-sys-color-on-primary: #00382a;
+  --md-sys-color-primary-container: #1f5344;
+  --md-sys-color-on-primary-container: #abf2d8;
+
+  --md-sys-color-secondary: #b3ccc1;
+  --md-sys-color-secondary-container: #344b43;
+  --md-sys-color-on-secondary-container: #cfe9dd;
+
+  --md-sys-color-tertiary: #e6c77e;
+  --md-sys-color-tertiary-container: #544419;
+  --md-sys-color-on-tertiary-container: #ffe7b0;
+
+  --md-sys-color-surface: #0e1513;
+  --md-sys-color-on-surface: #dee4e0;
+  --md-sys-color-on-surface-variant: #bfc9c3;
+  --md-sys-color-outline: #89938e;
+  --md-sys-color-outline-variant: #3f4945;
+
+  --md-sys-color-surface-container-lowest: #090e0c;
+  --md-sys-color-surface-container-low: #161d1b;
+  --md-sys-color-surface-container: #1a2220;
+  --md-sys-color-surface-container-high: #242c2a;
+  --md-sys-color-surface-container-highest: #2f3734;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-surface text-onSurface font-sans antialiased;
+}
+
+@layer components {
+  .m3-filled-button {
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-onPrimary transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40;
+  }
+  .m3-tonal-button {
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-secondaryContainer px-6 text-sm font-semibold text-onSecondaryContainer transition hover:brightness-110;
+  }
+  .m3-outlined-button {
+    @apply inline-flex min-h-12 items-center justify-center rounded-full border border-outline px-6 text-sm font-semibold text-primary transition hover:bg-surfaceContainerHigh;
+  }
+  .m3-outlined-field {
+    @apply w-full min-h-12 rounded-m3-md border border-outline bg-surfaceContainerLow px-4 py-3 text-onSurface placeholder:text-onSurfaceVariant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary;
+  }
+  .m3-filled-card {
+    @apply rounded-m3-md bg-surfaceContainerHigh p-4;
+  }
+  .m3-outlined-card {
+    @apply rounded-m3-md border border-outlineVariant bg-surfaceContainerLow p-4;
+  }
+  .m3-filter-chip {
+    @apply inline-flex min-h-12 items-center rounded-m3-xs border border-outlineVariant px-4 text-sm text-onSurfaceVariant;
+  }
+  .m3-filter-chip[data-active="true"] {
+    @apply border-primary bg-primaryContainer text-onPrimaryContainer;
+  }
+}
+
+.tarot-card-scene {
+  perspective: 900px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.tarot-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.7s cubic-bezier(0.4, 0.2, 0.2, 1);
+  transform-style: preserve-3d;
+}
+
+.tarot-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.tarot-card-inner.is-reversed.is-flipped {
+  transform: rotateY(180deg) rotate(180deg);
+}
+
+.tarot-card-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 0.75rem;
+  text-align: center;
+}
+
+.tarot-card-back {
+  background: linear-gradient(
+    160deg,
+    var(--md-sys-color-primary-container),
+    var(--md-sys-color-surface-container-low)
+  );
+}
+
+.tarot-card-front {
+  transform: rotateY(180deg);
+  background: var(--md-sys-color-surface-container-highest);
+}

@@ -1,0 +1,777 @@
+import { Hono } from "hono";
+import type { Env } from "./env";
+import {
+  authMiddleware,
+  requireAdmin,
+  requireUser,
+  type AppVariables,
+} from "./middleware";
+import { hashPassword, verifyPassword } from "./auth/password";
+import {
+  buildSessionCookie,
+  clearSessionCookie,
+  createSessionToken,
+  sessionExpiresAt,
+} from "./auth/session";
+import { isProduction, googleAuthEnabled, corsOrigins, mercadoPagoMockEnabled } from "./env";
+import type {
+  FormFieldRow,
+  OrderRow,
+  ReadingTypeRow,
+  UserRow,
+} from "./db/types";
+import {
+  validateAnswers,
+  type FormFieldConfig,
+} from "@shared/form-validation";
+import {
+  createCheckoutPreference,
+  fetchMercadoPagoPayment,
+  verifyMpWebhookSignatureAsync,
+} from "./mercadopago";
+import {
+  cryptoRandomBytes,
+  drawSpread,
+  type DrawnCard,
+} from "@shared/rider-waite";
+import { generateReading } from "./xai";
+import { isAdminUser } from "./auth/admin";
+import { markOrderPaid } from "./order-payment";
+
+const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+function jsonErr(message: string, status = 400) {
+  return Response.json({ error: message }, { status });
+}
+
+function mapFields(rows: FormFieldRow[]): FormFieldConfig[] {
+  return rows.map((r) => ({
+    id: r.id,
+    field_type: r.field_type,
+    label: r.label,
+    placeholder: r.placeholder,
+    required: Boolean(r.required),
+    options: r.options_json ? (JSON.parse(r.options_json) as string[]) : null,
+    sort_order: r.sort_order,
+  }));
+}
+
+async function createUserSession(
+  env: Env,
+  userId: string,
+): Promise<string> {
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+  )
+    .bind(sessionId, userId, sessionExpiresAt())
+    .run();
+  return createSessionToken(sessionId, env.SESSION_SECRET);
+}
+
+app.use("/api/*", authMiddleware);
+
+app.get("/api/health", (c) => c.json({ ok: true }));
+
+app.get("/api/config/public", (c) =>
+  c.json({
+    googleAuth: googleAuthEnabled(c.env),
+    appUrl: c.env.APP_URL,
+  }),
+);
+
+app.get("/api/auth/me", (c) => {
+  const user = c.get("user");
+  if (!user) return c.json({ user: null });
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      isAdmin: isAdminUser(user, c.env),
+    },
+  });
+});
+
+app.post("/api/auth/register", async (c) => {
+  const body = (await c.req.json()) as {
+    email?: string;
+    password?: string;
+    name?: string;
+  };
+  const email = body.email?.trim().toLowerCase();
+  const password = body.password ?? "";
+  const name = body.name?.trim() || null;
+
+  if (!email || !email.includes("@")) {
+    return jsonErr("Ingresá un email válido.");
+  }
+  if (password.length < 8) {
+    return jsonErr("La contraseña tiene que tener al menos 8 caracteres.");
+  }
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM users WHERE email = ?",
+  )
+    .bind(email)
+    .first();
+  if (existing) return jsonErr("Ese email ya está registrado.", 409);
+
+  const id = crypto.randomUUID();
+  const password_hash = await hashPassword(password);
+  await c.env.DB.prepare(
+    "INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)",
+  )
+    .bind(id, email, password_hash, name)
+    .run();
+
+  const token = await createUserSession(c.env, id);
+  const secure = isProduction(c.env);
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 201,
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": buildSessionCookie(token, secure),
+    },
+  });
+});
+
+app.post("/api/auth/login", async (c) => {
+  const body = (await c.req.json()) as { email?: string; password?: string };
+  const email = body.email?.trim().toLowerCase();
+  const password = body.password ?? "";
+  if (!email || !password) return jsonErr("Completá email y contraseña.");
+
+  const user = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?")
+    .bind(email)
+    .first<UserRow>();
+  if (!user?.password_hash) return jsonErr("Credenciales incorrectas.", 401);
+
+  const ok = await verifyPassword(password, user.password_hash);
+  if (!ok) return jsonErr("Credenciales incorrectas.", 401);
+
+  const token = await createUserSession(c.env, user.id);
+  const secure = isProduction(c.env);
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": buildSessionCookie(token, secure),
+    },
+  });
+});
+
+app.post("/api/auth/logout", async (c) => {
+  const sessionId = c.get("sessionId");
+  if (sessionId) {
+    await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?")
+      .bind(sessionId)
+      .run();
+  }
+  const secure = isProduction(c.env);
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": clearSessionCookie(secure),
+    },
+  });
+});
+
+app.get("/api/auth/google", (c) => {
+  if (!googleAuthEnabled(c.env)) {
+    return jsonErr("Google no está disponible.", 503);
+  }
+  const base = c.env.APP_URL.replace(/\/$/, "");
+  const redirectUri = `${base}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID!,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    access_type: "online",
+    prompt: "select_account",
+  });
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});
+
+app.get("/api/auth/google/callback", async (c) => {
+  if (!googleAuthEnabled(c.env)) {
+    return c.redirect("/login?error=google");
+  }
+  const code = c.req.query("code");
+  if (!code) return c.redirect("/login?error=google");
+
+  const base = c.env.APP_URL.replace(/\/$/, "");
+  const redirectUri = `${base}/api/auth/google/callback`;
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: c.env.GOOGLE_CLIENT_ID!,
+      client_secret: c.env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }),
+  });
+  if (!tokenRes.ok) return c.redirect("/login?error=google");
+  const tokens = (await tokenRes.json()) as { access_token?: string };
+  if (!tokens.access_token) return c.redirect("/login?error=google");
+
+  const profileRes = await fetch(
+    "https://www.googleapis.com/oauth2/v2/userinfo",
+    {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+    },
+  );
+  if (!profileRes.ok) return c.redirect("/login?error=google");
+  const profile = (await profileRes.json()) as {
+    id?: string;
+    email?: string;
+    name?: string;
+  };
+  if (!profile.id || !profile.email) return c.redirect("/login?error=google");
+
+  const email = profile.email.toLowerCase();
+  let user = await c.env.DB.prepare(
+    "SELECT * FROM users WHERE google_sub = ? OR email = ?",
+  )
+    .bind(profile.id, email)
+    .first<UserRow>();
+
+  if (!user) {
+    const id = crypto.randomUUID();
+    await c.env.DB.prepare(
+      "INSERT INTO users (id, email, name, google_sub) VALUES (?, ?, ?, ?)",
+    )
+      .bind(id, email, profile.name ?? null, profile.id)
+      .run();
+    user = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?")
+      .bind(id)
+      .first<UserRow>();
+  } else if (!user.google_sub) {
+    await c.env.DB.prepare("UPDATE users SET google_sub = ? WHERE id = ?")
+      .bind(profile.id, user.id)
+      .run();
+  }
+
+  const token = await createUserSession(c.env, user!.id);
+  const secure = isProduction(c.env);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: "/lecturas",
+      "Set-Cookie": buildSessionCookie(token, secure),
+    },
+  });
+});
+
+app.get("/api/reading-types", async (c) => {
+  const rows = await c.env.DB.prepare(
+    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE active = 1 ORDER BY sort_order",
+  ).all<Pick<ReadingTypeRow, "id" | "slug" | "name" | "description" | "price_ars" | "card_count">>();
+  return c.json({ types: rows.results ?? [] });
+});
+
+app.get("/api/reading-types/:id", async (c) => {
+  const id = c.req.param("id");
+  const rt = await c.env.DB.prepare(
+    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE id = ? AND active = 1",
+  )
+    .bind(id)
+    .first();
+  if (!rt) return jsonErr("Lectura no encontrada.", 404);
+
+  const fields = await c.env.DB.prepare(
+    "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+  )
+    .bind(id)
+    .all<FormFieldRow>();
+
+  return c.json({
+    type: rt,
+    fields: (fields.results ?? []).map((f) => ({
+      id: f.id,
+      field_type: f.field_type,
+      label: f.label,
+      placeholder: f.placeholder,
+      required: Boolean(f.required),
+      options: f.options_json ? JSON.parse(f.options_json) : null,
+      sort_order: f.sort_order,
+    })),
+  });
+});
+
+app.post("/api/orders", async (c) => {
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
+
+  const body = (await c.req.json()) as {
+    readingTypeId?: string;
+    answers?: Record<string, string>;
+  };
+  if (!body.readingTypeId) return jsonErr("Elegí un tipo de lectura.");
+
+  const rt = await c.env.DB.prepare(
+    "SELECT * FROM reading_types WHERE id = ? AND active = 1",
+  )
+    .bind(body.readingTypeId)
+    .first<ReadingTypeRow>();
+  if (!rt) return jsonErr("Lectura no disponible.", 404);
+
+  const fieldRows = await c.env.DB.prepare(
+    "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+  )
+    .bind(rt.id)
+    .all<FormFieldRow>();
+
+  const fields = mapFields(fieldRows.results ?? []);
+  const answers = body.answers ?? {};
+  const errors = validateAnswers(fields, answers);
+  if (errors.length) {
+    return c.json({ error: "Revisá el formulario.", fields: errors }, 422);
+  }
+
+  const orderId = crypto.randomUUID();
+  const answersJson = JSON.stringify(answers);
+
+  const { preferenceId, initPoint } = await createCheckoutPreference(c.env, {
+    orderId,
+    title: rt.name,
+    priceArs: rt.price_ars,
+    payerEmail: user.email,
+  });
+
+  await c.env.DB.prepare(
+    `INSERT INTO orders (id, user_id, reading_type_id, status, price_ars, answers_json, mp_preference_id)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+  )
+    .bind(orderId, user.id, rt.id, rt.price_ars, answersJson, preferenceId)
+    .run();
+
+  return c.json({ orderId, checkoutUrl: initPoint });
+});
+
+app.get("/api/orders/:id", async (c) => {
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
+
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+    .bind(c.req.param("id"))
+    .first<OrderRow>();
+  if (!order || order.user_id !== user.id) {
+    return jsonErr("Pedido no encontrado.", 404);
+  }
+
+  const reading = await c.env.DB.prepare(
+    "SELECT id FROM readings WHERE order_id = ?",
+  )
+    .bind(order.id)
+    .first();
+
+  return c.json({
+    order: {
+      id: order.id,
+      status: order.status,
+      price_ars: order.price_ars,
+      reading_id: reading?.id ?? null,
+    },
+  });
+});
+
+app.post("/api/orders/:id/mock-pay", async (c) => {
+  if (!mercadoPagoMockEnabled(c.env)) {
+    return jsonErr("No disponible.", 404);
+  }
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+
+  const orderId = c.req.param("id");
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+    .bind(orderId)
+    .first<OrderRow>();
+  if (!order) return jsonErr("Pedido no encontrado.", 404);
+
+  const paymentId = `mock-pay-${orderId}`;
+  await markOrderPaid(c.env, orderId, paymentId, order.price_ars);
+  return c.json({ ok: true, status: "paid" });
+});
+
+app.post("/api/webhooks/mercadopago", async (c) => {
+  const body = (await c.req.json()) as {
+    type?: string;
+    data?: { id?: string };
+    action?: string;
+  };
+
+  const dataId = String(body.data?.id ?? "");
+  if (!dataId) return c.json({ ok: true });
+
+  const valid = await verifyMpWebhookSignatureAsync(c.env, c.req.raw.headers, dataId);
+  if (!valid) return jsonErr("Firma inválida.", 401);
+
+  if (body.type !== "payment" && body.action !== "payment.updated") {
+    return c.json({ ok: true });
+  }
+
+  const payment = await fetchMercadoPagoPayment(c.env, dataId);
+  if (payment.status !== "approved") return c.json({ ok: true });
+
+  const orderId = payment.external_reference;
+  await markOrderPaid(
+    c.env,
+    orderId,
+    String(payment.id),
+    payment.transaction_amount,
+  );
+  return c.json({ ok: true });
+});
+
+app.post("/api/orders/:id/generate", async (c) => {
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
+
+  const orderId = c.req.param("id");
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+    .bind(orderId)
+    .first<OrderRow>();
+  if (!order || order.user_id !== user.id) {
+    return jsonErr("Pedido no encontrado.", 404);
+  }
+
+  if (order.status !== "paid" && order.status !== "failed") {
+    if (order.status === "completed") {
+      const existing = await c.env.DB.prepare(
+        "SELECT * FROM readings WHERE order_id = ?",
+      )
+        .bind(orderId)
+        .first();
+      return c.json({ reading: existing });
+    }
+    return jsonErr("El pago todavía no se confirmó.", 402);
+  }
+
+  const existingReading = await c.env.DB.prepare(
+    "SELECT * FROM readings WHERE order_id = ?",
+  )
+    .bind(orderId)
+    .first<{
+      id: string;
+      cards_json: string;
+      content_json: string;
+    }>();
+  if (existingReading) {
+    return c.json({
+      reading: {
+        id: existingReading.id,
+        cards: JSON.parse(existingReading.cards_json) as unknown,
+        content: JSON.parse(existingReading.content_json) as unknown,
+      },
+    });
+  }
+
+  await c.env.DB.prepare(
+    "UPDATE orders SET status = 'generating', updated_at = datetime('now') WHERE id = ?",
+  )
+    .bind(orderId)
+    .run();
+
+  const rt = await c.env.DB.prepare(
+    "SELECT * FROM reading_types WHERE id = ?",
+  )
+    .bind(order.reading_type_id)
+    .first<ReadingTypeRow>();
+  if (!rt) return jsonErr("Tipo de lectura inválido.", 500);
+
+  const answers = JSON.parse(order.answers_json) as Record<string, string>;
+  const randomBytes = cryptoRandomBytes(512);
+  let cards: DrawnCard[];
+  try {
+    cards = drawSpread(rt.card_count, randomBytes);
+  } catch (e) {
+    await c.env.DB.prepare(
+      "UPDATE orders SET status = 'failed', updated_at = datetime('now') WHERE id = ?",
+    )
+      .bind(orderId)
+      .run();
+    throw e;
+  }
+
+  try {
+    const content = await generateReading(c.env, {
+      promptTemplate: rt.prompt_template,
+      answers,
+      cards,
+      readingName: rt.name,
+    });
+
+    const readingId = crypto.randomUUID();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO readings (id, order_id, user_id, reading_type_id, cards_json, content_json)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        readingId,
+        orderId,
+        user.id,
+        rt.id,
+        JSON.stringify(cards),
+        JSON.stringify(content),
+      ),
+      c.env.DB.prepare(
+        "UPDATE orders SET status = 'completed', updated_at = datetime('now') WHERE id = ?",
+      ).bind(orderId),
+    ]);
+
+    return c.json({ reading: { id: readingId, cards, content } });
+  } catch {
+    await c.env.DB.prepare(
+      "UPDATE orders SET status = 'paid', updated_at = datetime('now') WHERE id = ?",
+    )
+      .bind(orderId)
+      .run();
+    return jsonErr(
+      "No pudimos completar tu lectura. Podés intentar de nuevo sin volver a pagar.",
+      503,
+    );
+  }
+});
+
+app.get("/api/readings", async (c) => {
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
+
+  const rows = await c.env.DB.prepare(
+    `SELECT r.id, r.created_at, r.order_id, rt.name as reading_name
+     FROM readings r
+     JOIN reading_types rt ON rt.id = r.reading_type_id
+     WHERE r.user_id = ?
+     ORDER BY r.created_at DESC`,
+  )
+    .bind(user.id)
+    .all();
+
+  return c.json({ readings: rows.results ?? [] });
+});
+
+app.get("/api/readings/:id", async (c) => {
+  const userOrRes = requireUser(c);
+  if (userOrRes instanceof Response) return userOrRes;
+  const user = userOrRes;
+
+  const row = await c.env.DB.prepare(
+    `SELECT r.*, rt.name as reading_name FROM readings r
+     JOIN reading_types rt ON rt.id = r.reading_type_id
+     WHERE r.id = ? AND r.user_id = ?`,
+  )
+    .bind(c.req.param("id"), user.id)
+    .first<{ cards_json: string; content_json: string; reading_name: string }>();
+
+  if (!row) return jsonErr("Lectura no encontrada.", 404);
+
+  return c.json({
+    reading: {
+      id: c.req.param("id"),
+      reading_name: row.reading_name,
+      cards: JSON.parse(row.cards_json),
+      content: JSON.parse(row.content_json),
+    },
+  });
+});
+
+/* ——— Admin ——— */
+
+const admin = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+admin.use("*", authMiddleware);
+
+admin.get("/reading-types", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const rows = await c.env.DB.prepare(
+    "SELECT * FROM reading_types ORDER BY sort_order",
+  ).all<ReadingTypeRow>();
+  return c.json({ types: rows.results ?? [] });
+});
+
+admin.post("/reading-types", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const body = (await c.req.json()) as Partial<ReadingTypeRow> & { slug?: string };
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    `INSERT INTO reading_types (id, slug, name, description, price_ars, card_count, prompt_template, active, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      id,
+      body.slug || id,
+      body.name,
+      body.description,
+      body.price_ars,
+      body.card_count,
+      body.prompt_template,
+      body.active ?? 1,
+      body.sort_order ?? 0,
+    )
+    .run();
+  return c.json({ id }, 201);
+});
+
+admin.patch("/reading-types/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const body = (await c.req.json()) as Record<string, unknown>;
+  const id = c.req.param("id");
+  const fields = [
+    "slug",
+    "name",
+    "description",
+    "price_ars",
+    "card_count",
+    "prompt_template",
+    "active",
+    "sort_order",
+  ] as const;
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  for (const f of fields) {
+    if (body[f] !== undefined) {
+      sets.push(`${f} = ?`);
+      vals.push(body[f]);
+    }
+  }
+  if (!sets.length) return jsonErr("Sin cambios.");
+  sets.push("updated_at = datetime('now')");
+  vals.push(id);
+  await c.env.DB.prepare(
+    `UPDATE reading_types SET ${sets.join(", ")} WHERE id = ?`,
+  )
+    .bind(...vals)
+    .run();
+  return c.json({ ok: true });
+});
+
+admin.delete("/reading-types/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  await c.env.DB.prepare("UPDATE reading_types SET active = 0 WHERE id = ?")
+    .bind(c.req.param("id"))
+    .run();
+  return c.json({ ok: true });
+});
+
+admin.get("/reading-types/:id/fields", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const rows = await c.env.DB.prepare(
+    "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+  )
+    .bind(c.req.param("id"))
+    .all<FormFieldRow>();
+  return c.json({ fields: rows.results ?? [] });
+});
+
+admin.post("/reading-types/:id/fields", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const body = (await c.req.json()) as Partial<FormFieldRow>;
+  const id = crypto.randomUUID();
+  const typeId = c.req.param("id");
+  const max = await c.env.DB.prepare(
+    "SELECT COALESCE(MAX(sort_order), -1) as m FROM form_fields WHERE reading_type_id = ?",
+  )
+    .bind(typeId)
+    .first<{ m: number }>();
+  await c.env.DB.prepare(
+    `INSERT INTO form_fields (id, reading_type_id, field_type, label, placeholder, required, options_json, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      id,
+      typeId,
+      body.field_type,
+      body.label,
+      body.placeholder ?? null,
+      body.required ?? 0,
+      body.options_json ?? null,
+      body.sort_order ?? (max?.m ?? 0) + 1,
+    )
+    .run();
+  return c.json({ id }, 201);
+});
+
+admin.patch("/fields/:fieldId", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const body = (await c.req.json()) as Record<string, unknown>;
+  const id = c.req.param("fieldId");
+  const allowed = [
+    "field_type",
+    "label",
+    "placeholder",
+    "required",
+    "options_json",
+    "sort_order",
+  ] as const;
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  for (const f of allowed) {
+    if (body[f] !== undefined) {
+      sets.push(`${f} = ?`);
+      vals.push(body[f]);
+    }
+  }
+  if (!sets.length) return jsonErr("Sin cambios.");
+  vals.push(id);
+  await c.env.DB.prepare(`UPDATE form_fields SET ${sets.join(", ")} WHERE id = ?`)
+    .bind(...vals)
+    .run();
+  return c.json({ ok: true });
+});
+
+admin.delete("/fields/:fieldId", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  await c.env.DB.prepare("DELETE FROM form_fields WHERE id = ?")
+    .bind(c.req.param("fieldId"))
+    .run();
+  return c.json({ ok: true });
+});
+
+admin.post("/fields/:fieldId/move", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const dir = ((await c.req.json()) as { direction?: string }).direction;
+  const field = await c.env.DB.prepare("SELECT * FROM form_fields WHERE id = ?")
+    .bind(c.req.param("fieldId"))
+    .first<FormFieldRow>();
+  if (!field) return jsonErr("Campo no encontrado.", 404);
+
+  const swap = await c.env.DB.prepare(
+    `SELECT * FROM form_fields WHERE reading_type_id = ? AND sort_order ${dir === "up" ? "<" : ">"} ?
+     ORDER BY sort_order ${dir === "up" ? "DESC" : "ASC"} LIMIT 1`,
+  )
+    .bind(field.reading_type_id, field.sort_order)
+    .first<FormFieldRow>();
+  if (!swap) return c.json({ ok: true });
+
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE form_fields SET sort_order = ? WHERE id = ?").bind(
+      swap.sort_order,
+      field.id,
+    ),
+    c.env.DB.prepare("UPDATE form_fields SET sort_order = ? WHERE id = ?").bind(
+      field.sort_order,
+      swap.id,
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+app.route("/api/admin", admin);
+
+export { app as apiApp, corsOrigins };
