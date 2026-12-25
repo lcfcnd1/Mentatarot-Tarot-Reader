@@ -393,7 +393,7 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
   const [label, setLabel] = useState("");
   const [field_type, setFieldType] = useState("text");
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: { preventDefault: () => void }) => {
     e.preventDefault();
     await api.admin.createField(typeId, {
       label,
@@ -407,7 +407,18 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 flex flex-wrap gap-2">
+    // <div> en vez de <form>: está dentro del <form> de edición y los formularios
+    // anidados son HTML inválido (el navegador descarta el interno y el botón
+    // terminaba enviando el formulario externo, recargando la página).
+    <div
+      className="mt-4 flex flex-wrap gap-2"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+          e.preventDefault();
+          if (label.trim()) void submit(e);
+        }
+      }}
+    >
       <input
         className="m3-outlined-field min-w-[200px] flex-1"
         placeholder="Etiqueta del campo"
@@ -425,10 +436,16 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
         <option value="date">Fecha</option>
         <option value="select">Selección</option>
       </select>
-      <button type="submit" className="m3-tonal-button">
+      <button
+        type="button"
+        className="m3-tonal-button"
+        onClick={(e) => {
+          if (label.trim()) void submit(e);
+        }}
+      >
         Agregar campo
       </button>
-    </form>
+    </div>
   );
 }
 
