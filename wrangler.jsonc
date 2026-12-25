@@ -17,11 +17,14 @@
     {
       "binding": "DB",
       "database_name": "mentatarot-db",
-      "database_id": "00000000-0000-0000-0000-000000000001",
+      "database_id": "a4884320-b2c4-46d9-87fe-0a06233fa307",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    "XAI_MODEL": "grok-4-1-fast"
+    "XAI_MODEL": "grok-4-1-fast",
+    "APP_URL": "https://mentatarot.lcfcndw.workers.dev",
+    "ADMIN_EMAILS": "lcfcndw@gmail.com",
+    "MERCADOPAGO_MOCK": "true"
   }
 }
