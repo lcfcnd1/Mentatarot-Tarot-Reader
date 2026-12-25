@@ -219,7 +219,13 @@ export function AdminPanel() {
                         <button
                           type="button"
                           className="m3-tonal-button min-h-10 px-3 text-xs"
-                          onClick={() => api.admin.moveField(f.id, "up").then(() => api.admin.fields(selected!))}
+                          onClick={() =>
+                            api.admin.moveField(f.id, "up").then(() =>
+                              api.admin.fields(selected!).then((r) =>
+                                setFields(r.fields as FieldRow[]),
+                              ),
+                            )
+                          }
                         >
                           ↑
                         </button>
