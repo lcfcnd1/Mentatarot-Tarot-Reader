@@ -37,6 +37,8 @@ import {
 import { generateReading } from "./xai";
 import { isAdminUser } from "./auth/admin";
 import { markOrderPaid } from "./order-payment";
+import { publicUser, resolveOrderStatusPatch } from "./admin-orders";
+import { parseReadingContent } from "@shared/reading-content";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -816,6 +818,227 @@ admin.post("/fields/:fieldId/move", async (c) => {
       swap.id,
     ),
   ]);
+  return c.json({ ok: true });
+});
+
+admin.get("/orders", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+
+  const statusFilter = c.req.query("status")?.trim() ?? "";
+  const readingTypeId = c.req.query("readingTypeId")?.trim() ?? "";
+  const q = c.req.query("q")?.trim() ?? "";
+
+  const conditions: string[] = ["1=1"];
+  const binds: string[] = [];
+
+  if (statusFilter === "rejected") {
+    conditions.push("o.status = 'pending' AND o.rejected = 1");
+  } else if (statusFilter) {
+    conditions.push("o.status = ? AND o.rejected = 0");
+    binds.push(statusFilter);
+  }
+  if (readingTypeId) {
+    conditions.push("o.reading_type_id = ?");
+    binds.push(readingTypeId);
+  }
+  if (q) {
+    conditions.push("(o.id LIKE ? OR lower(u.email) LIKE ? OR lower(coalesce(u.name,'')) LIKE ?)");
+    const like = `%${q.toLowerCase()}%`;
+    binds.push(like, like, like);
+  }
+
+  const sql = `
+    SELECT o.id, o.created_at, o.updated_at, o.status, o.rejected, o.price_ars,
+      o.mp_payment_id, o.paid_at, o.reading_type_id,
+      u.email AS customer_email, u.name AS customer_name,
+      coalesce(json_extract(o.snapshot, '$.name'), rt.name) AS reading_type_name,
+      r.id AS reading_id
+    FROM orders o
+    JOIN users u ON u.id = o.user_id
+    LEFT JOIN reading_types rt ON rt.id = o.reading_type_id
+    LEFT JOIN readings r ON r.order_id = o.id
+    WHERE ${conditions.join(" AND ")}
+    ORDER BY o.created_at DESC
+    LIMIT 200`;
+
+  const rows = await c.env.DB.prepare(sql)
+    .bind(...binds)
+    .all<OrderRow & {
+      customer_email: string;
+      customer_name: string | null;
+      reading_type_name: string;
+      reading_id: string | null;
+    }>();
+
+  const orders = (rows.results ?? []).map((o) => ({
+    id: o.id,
+    created_at: o.created_at,
+    updated_at: o.updated_at,
+    status: visibleStatus(o),
+    price_ars: o.price_ars,
+    mp_payment_id: o.mp_payment_id,
+    paid_at: o.paid_at,
+    reading_type_id: o.reading_type_id,
+    reading_type_name: o.reading_type_name,
+    customer_email: o.customer_email,
+    customer_name: o.customer_name,
+    has_reading: Boolean(o.reading_id),
+    reading_id: o.reading_id,
+  }));
+
+  return c.json({ orders });
+});
+
+admin.get("/orders/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const orderId = c.req.param("id");
+
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+    .bind(orderId)
+    .first<OrderRow>();
+  if (!order) return jsonErr("Pedido no encontrado.", 404);
+
+  const customer = await c.env.DB.prepare(
+    "SELECT id, email, name FROM users WHERE id = ?",
+  )
+    .bind(order.user_id)
+    .first<{ id: string; email: string; name: string | null }>();
+  if (!customer) return jsonErr("Cliente no encontrado.", 404);
+
+  const fieldRows = await c.env.DB.prepare(
+    "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+  )
+    .bind(order.reading_type_id)
+    .all<FormFieldRow>();
+
+  const reading = await c.env.DB.prepare("SELECT * FROM readings WHERE order_id = ?")
+    .bind(orderId)
+    .first<{ id: string; cards_json: string; content_json: string; created_at: string; favorite: number }>();
+
+  const snapshot = order.snapshot ? JSON.parse(order.snapshot) : null;
+  const answers = JSON.parse(order.answers_json) as Record<string, string>;
+
+  return c.json({
+    order: {
+      id: order.id,
+      status: visibleStatus(order),
+      raw_status: order.status,
+      rejected: Boolean(order.rejected),
+      price_ars: order.price_ars,
+      mp_preference_id: order.mp_preference_id,
+      mp_payment_id: order.mp_payment_id,
+      paid_at: order.paid_at,
+      created_at: order.created_at,
+      updated_at: order.updated_at,
+      reading_type_id: order.reading_type_id,
+      snapshot,
+      answers,
+    },
+    customer: publicUser(customer),
+    fields: mapFields(fieldRows.results ?? []),
+    reading: reading
+      ? {
+          id: reading.id,
+          created_at: reading.created_at,
+          favorite: Boolean(reading.favorite),
+          cards: JSON.parse(reading.cards_json),
+          content: JSON.parse(reading.content_json),
+        }
+      : null,
+  });
+});
+
+admin.patch("/orders/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+  const orderId = c.req.param("id");
+  const body = (await c.req.json()) as {
+    status?: string;
+    rejected?: boolean;
+    answers?: Record<string, string>;
+    reading?: { content?: unknown };
+  };
+
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?")
+    .bind(orderId)
+    .first<OrderRow>();
+  if (!order) return jsonErr("Pedido no encontrado.", 404);
+
+  const statements: ReturnType<Env["DB"]["prepare"]>[] = [];
+
+  if (body.status !== undefined || body.rejected !== undefined) {
+    const resolved = resolveOrderStatusPatch(order, {
+      status: body.status,
+      rejected: body.rejected,
+    });
+    if ("error" in resolved) return jsonErr(resolved.error, 422);
+
+    const setPaidAt =
+      resolved.paid_at === null &&
+      resolved.status !== "pending" &&
+      !order.paid_at
+        ? ", paid_at = datetime('now')"
+        : resolved.paid_at === null && resolved.status === "pending"
+          ? ", paid_at = NULL"
+          : "";
+
+    const genClause =
+      resolved.generation_id === null && order.status === "generating"
+        ? ", generation_id = NULL"
+        : "";
+
+    statements.push(
+      c.env.DB.prepare(
+        `UPDATE orders SET status = ?, rejected = ?, updated_at = datetime('now')${setPaidAt}${genClause} WHERE id = ?`,
+      ).bind(resolved.status, resolved.rejected, orderId),
+    );
+  }
+
+  if (body.answers !== undefined) {
+    const fieldRows = await c.env.DB.prepare(
+      "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+    )
+      .bind(order.reading_type_id)
+      .all<FormFieldRow>();
+    const fields = mapFields(fieldRows.results ?? []);
+    const errors = validateAnswers(fields, body.answers);
+    if (errors.length) {
+      return c.json({ error: "Revisá las respuestas del formulario.", fields: errors }, 422);
+    }
+    statements.push(
+      c.env.DB.prepare(
+        "UPDATE orders SET answers_json = ?, updated_at = datetime('now') WHERE id = ?",
+      ).bind(JSON.stringify(body.answers), orderId),
+    );
+  }
+
+  if (body.reading?.content !== undefined) {
+    const existing = await c.env.DB.prepare(
+      "SELECT cards_json FROM readings WHERE order_id = ?",
+    )
+      .bind(orderId)
+      .first<{ cards_json: string }>();
+    if (!existing) return jsonErr("Todavía no hay lectura generada para este pedido.", 404);
+    const cards = JSON.parse(existing.cards_json) as unknown[];
+    let content;
+    try {
+      content = parseReadingContent(body.reading.content, cards.length);
+    } catch (e) {
+      return jsonErr(e instanceof Error ? e.message : "La lectura no es válida.", 422);
+    }
+    statements.push(
+      c.env.DB.prepare("UPDATE readings SET content_json = ? WHERE order_id = ?").bind(
+        JSON.stringify(content),
+        orderId,
+      ),
+    );
+  }
+
+  if (!statements.length) return jsonErr("No hay cambios para guardar.");
+
+  await c.env.DB.batch(statements);
   return c.json({ ok: true });
 });
 

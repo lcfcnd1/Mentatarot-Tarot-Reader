@@ -119,6 +119,49 @@ export const api = {
       }),
     deleteField: (fieldId: string) =>
       request<{ ok: boolean }>(`/api/admin/fields/${fieldId}`, { method: "DELETE" }),
+    listOrders: (params?: { status?: string; readingTypeId?: string; q?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set("status", params.status);
+      if (params?.readingTypeId) qs.set("readingTypeId", params.readingTypeId);
+      if (params?.q) qs.set("q", params.q);
+      const query = qs.toString();
+      return request<{ orders: unknown[] }>(
+        `/api/admin/orders${query ? `?${query}` : ""}`,
+      );
+    },
+    orderDetail: (id: string) =>
+      request<{
+        order: {
+          id: string;
+          status: string;
+          raw_status: string;
+          rejected: boolean;
+          price_ars: number;
+          mp_payment_id: string | null;
+          paid_at: string | null;
+          created_at: string;
+          reading_type_id: string;
+          snapshot: unknown;
+          answers: Record<string, string>;
+        };
+        customer: { id: string; email: string; name: string | null };
+        fields: Array<{
+          id: string;
+          field_type: string;
+          label: string;
+          required: boolean;
+        }>;
+        reading: {
+          id: string;
+          content: unknown;
+          cards: unknown[];
+        } | null;
+      }>(`/api/admin/orders/${encodeURIComponent(id)}`),
+    patchOrder: (id: string, body: Record<string, unknown>) =>
+      request<{ ok: boolean }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
     testReading: (readingTypeId: string, answers: Record<string, string>) =>
       request<{
         reading: {

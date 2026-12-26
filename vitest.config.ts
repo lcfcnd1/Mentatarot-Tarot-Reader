@@ -15,6 +15,7 @@ export default defineWorkersConfig({
     testTimeout: 30000,
     include: [
       "tests/admin-auth.test.ts",
+      "tests/admin-orders.test.ts",
       "tests/admin-test-reading.test.ts",
       "tests/order-payment.test.ts",
       "tests/generation-failure.test.ts",

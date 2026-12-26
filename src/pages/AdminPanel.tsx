@@ -20,6 +20,7 @@ import {
   MdSymbol,
   MdTabsEl,
 } from "../material/mwc";
+import { AdminOrders } from "./AdminOrders";
 
 type ReadingType = {
   id: string;
@@ -46,12 +47,12 @@ export function AdminPanel() {
   const [types, setTypes] = useState<ReadingType[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [fields, setFields] = useState<FieldRow[]>([]);
+  const [section, setSection] = useState(0);
   const [tab, setTab] = useState(0);
   const [creating, setCreating] = useState(false);
 
   const [stats, setStats] = useState<Awaited<ReturnType<typeof api.admin.stats>>>();
   const [error, setError] = useState("");
-  const [section, setSection] = useState(0);
 
   const load = async () => {
     const res = await api.admin.listTypes();
@@ -107,11 +108,14 @@ export function AdminPanel() {
         }}
       >
         <MdPrimaryTabEl>Catálogo</MdPrimaryTabEl>
+        <MdPrimaryTabEl>Pedidos</MdPrimaryTabEl>
         <MdPrimaryTabEl>Pruebas</MdPrimaryTabEl>
       </MdTabsEl>
       <MdDividerEl className="my-4" />
 
       {section === 1 ? (
+        <AdminOrders />
+      ) : section === 2 ? (
         <div className="mt-2">
           <h2 className="m3-headline-small text-tertiary">Probar lectura</h2>
           <AdminTestReading />
