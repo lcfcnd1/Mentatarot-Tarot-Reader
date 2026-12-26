@@ -13,7 +13,12 @@ export default defineWorkersConfig({
   test: {
     hookTimeout: 30000,
     testTimeout: 30000,
-    include: ["tests/admin-auth.test.ts", "tests/order-payment.test.ts", "tests/generation-failure.test.ts"],
+    include: [
+      "tests/admin-auth.test.ts",
+      "tests/admin-test-reading.test.ts",
+      "tests/order-payment.test.ts",
+      "tests/generation-failure.test.ts",
+    ],
     poolOptions: {
       workers: {
         main: "./worker/index.ts",
