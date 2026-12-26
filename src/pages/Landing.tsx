@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { FloatingCards } from "../components/tarot/FloatingCards";
+import "../components/tarot/landing-hero.css";
 import { Footer } from "../components/layout/Footer";
 import { useAuth } from "../context/AuthContext";
 import { MdFilledButtonEl } from "../material/mwc";
@@ -16,6 +17,7 @@ export function Landing() {
   return (
     <div className="relative flex h-dvh max-h-dvh flex-col overflow-hidden bg-surface">
       <FloatingCards />
+      <div className="landing-hero-scrim" aria-hidden />
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center">
         <h1 className="m3-display-small text-primary sm:m3-display-medium">MentaTarot</h1>
         <p className="m3-label-large mt-2 text-tertiary">✦ Tarot Rider-Waite ✦</p>
