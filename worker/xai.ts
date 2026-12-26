@@ -33,7 +33,7 @@ export async function generateReading(
     throw new Error("Servicio de lectura temporalmente no disponible");
   }
 
-  const model = env.XAI_MODEL || "grok-4-1-fast";
+  const model = env.XAI_MODEL || "grok-4.20-0309-non-reasoning";
 
   const cardsText = opts.cards
     .map(

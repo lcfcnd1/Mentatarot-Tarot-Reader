@@ -16,6 +16,7 @@ export default defineWorkersConfig({
     include: [
       "tests/admin-auth.test.ts",
       "tests/admin-orders.test.ts",
+      "tests/admin-test-reading.test.ts",
       "tests/order-payment.test.ts",
       "tests/generation-failure.test.ts",
     ],
@@ -32,7 +33,7 @@ export default defineWorkersConfig({
             ADMIN_EMAILS: "admin@test.com",
             MERCADOPAGO_MOCK: "true",
             XAI_API_KEY: "test",
-            XAI_MODEL: "grok-4-1-fast",
+            XAI_MODEL: "grok-4.20-0309-non-reasoning",
           },
         },
       },

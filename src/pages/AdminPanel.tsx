@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import { AdminTestReading } from "./AdminTestReading";
 import {
   M3FormError,
   M3Select,
@@ -108,13 +109,19 @@ export function AdminPanel() {
       >
         <MdPrimaryTabEl>Catálogo</MdPrimaryTabEl>
         <MdPrimaryTabEl>Pedidos</MdPrimaryTabEl>
+        <MdPrimaryTabEl>Pruebas</MdPrimaryTabEl>
       </MdTabsEl>
       <MdDividerEl className="my-4" />
 
       {section === 1 ? (
         <AdminOrders />
+      ) : section === 2 ? (
+        <div className="mt-2">
+          <h2 className="m3-headline-small text-tertiary">Probar lectura</h2>
+          <AdminTestReading />
+        </div>
       ) : (
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
+      <div className="mt-2 grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
           <MdFilledTonalButtonEl className="w-full" onClick={() => setCreating((v) => !v)}>
             {creating ? "Cancelar" : "Nueva lectura"}

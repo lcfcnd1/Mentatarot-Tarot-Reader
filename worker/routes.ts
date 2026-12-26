@@ -1042,6 +1042,158 @@ admin.patch("/orders/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+admin.post("/test-reading", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+
+  const body = (await c.req.json()) as {
+    readingTypeId?: string;
+    answers?: Record<string, string>;
+  };
+  if (!body.readingTypeId) return jsonErr("Elegí un tipo de lectura.");
+
+  const rt = await c.env.DB.prepare("SELECT * FROM reading_types WHERE id = ?")
+    .bind(body.readingTypeId)
+    .first<ReadingTypeRow>();
+  if (!rt) return jsonErr("Esa lectura no existe.", 404);
+
+  const fieldRows = await c.env.DB.prepare(
+    "SELECT * FROM form_fields WHERE reading_type_id = ? ORDER BY sort_order",
+  )
+    .bind(rt.id)
+    .all<FormFieldRow>();
+
+  const fields = mapFields(fieldRows.results ?? []);
+  const answers = body.answers ?? {};
+  const validationErrors = validateAnswers(fields, answers);
+  if (validationErrors.length) {
+    return c.json({ error: "Revisá el formulario.", fields: validationErrors }, 422);
+  }
+
+  try {
+    const cards = drawSpread(rt.card_count, cryptoRandomBytes(512));
+    const content = await generateReading(c.env, {
+      promptTemplate: rt.prompt_template,
+      answers,
+      cards,
+      readingName: rt.name,
+    });
+
+    const testId = crypto.randomUUID();
+    const answersJson = JSON.stringify(answers);
+    const createdAt = new Date().toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO admin_test_readings (
+         id, admin_user_id, admin_email, reading_type_id, reading_type_name,
+         prompt_snapshot, answers_json, cards_json, content_json, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        testId,
+        u.id,
+        u.email,
+        rt.id,
+        rt.name,
+        rt.prompt_template,
+        answersJson,
+        JSON.stringify(cards),
+        JSON.stringify(content),
+        createdAt,
+      )
+      .run();
+
+    return c.json({
+      reading: {
+        id: testId,
+        cards,
+        content,
+        answers,
+        promptSnapshot: rt.prompt_template,
+        readingType: {
+          id: rt.id,
+          name: rt.name,
+          description: rt.description,
+          card_count: rt.card_count,
+          active: Boolean(rt.active),
+        },
+        generatedAt: createdAt,
+      },
+    });
+  } catch (e) {
+    const message =
+      e instanceof Error ? e.message : "No pudimos generar la lectura de prueba.";
+    return jsonErr(message, 503);
+  }
+});
+
+admin.get("/test-readings", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+
+  const typeFilter = c.req.query("readingTypeId")?.trim();
+  const sql = typeFilter
+    ? `SELECT id, reading_type_id, reading_type_name, created_at
+       FROM admin_test_readings WHERE reading_type_id = ?
+       ORDER BY created_at DESC LIMIT 100`
+    : `SELECT id, reading_type_id, reading_type_name, created_at
+       FROM admin_test_readings ORDER BY created_at DESC LIMIT 100`;
+  const rows = typeFilter
+    ? await c.env.DB.prepare(sql).bind(typeFilter).all()
+    : await c.env.DB.prepare(sql).all();
+
+  return c.json({ tests: rows.results ?? [] });
+});
+
+admin.get("/test-readings/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, admin_email, reading_type_id, reading_type_name, prompt_snapshot,
+            answers_json, cards_json, content_json, created_at
+     FROM admin_test_readings WHERE id = ?`,
+  )
+    .bind(c.req.param("id"))
+    .first<{
+      id: string;
+      admin_email: string;
+      reading_type_id: string;
+      reading_type_name: string;
+      prompt_snapshot: string;
+      answers_json: string;
+      cards_json: string;
+      content_json: string;
+      created_at: string;
+    }>();
+
+  if (!row) return jsonErr("Prueba no encontrada.", 404);
+
+  return c.json({
+    test: {
+      id: row.id,
+      adminEmail: row.admin_email,
+      readingTypeId: row.reading_type_id,
+      readingTypeName: row.reading_type_name,
+      promptSnapshot: row.prompt_snapshot,
+      answers: JSON.parse(row.answers_json) as Record<string, string>,
+      cards: JSON.parse(row.cards_json) as unknown,
+      content: JSON.parse(row.content_json) as unknown,
+      createdAt: row.created_at,
+    },
+  });
+});
+
+admin.delete("/test-readings/:id", async (c) => {
+  const u = requireAdmin(c);
+  if (u instanceof Response) return u;
+
+  const result = await c.env.DB.prepare("DELETE FROM admin_test_readings WHERE id = ?")
+    .bind(c.req.param("id"))
+    .run();
+  if (!result.meta.changes) return jsonErr("Prueba no encontrada.", 404);
+  return c.json({ ok: true });
+});
+
 app.route("/api/admin", admin);
 
 export { app as apiApp, corsOrigins };
