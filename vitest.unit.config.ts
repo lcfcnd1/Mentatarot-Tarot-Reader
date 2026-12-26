@@ -13,6 +13,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: [
+      "tests/card-images.test.ts",
       "tests/deck.test.ts",
       "tests/form-validation.test.ts",
       "tests/no-ai-guard.test.ts",

@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import {
-  MdFilledCardEl,
-
-  MdTextButtonEl,
-} from "../material/mwc";
+import { ClientReadingView } from "../components/reading/ClientReadingView";
+import type { ReadingCardView, ReadingContentView } from "../lib/reading-display";
+import { resolveCardImage } from "@shared/card-images";
+import { MdTextButtonEl } from "../material/mwc";
 
 export function HistoryList() {
   const navigate = useNavigate();
@@ -73,12 +72,8 @@ export function HistoryDetail() {
   const [pdfError, setPdfError] = useState(false);
   const [data, setData] = useState<{
     reading_name: string;
-    content: {
-      titulo: string;
-      intro: string;
-      cartas: Array<{ posicion: string; carta: string; orientacion: string; interpretacion: string }>;
-      cierre: string;
-    };
+    cards: ReadingCardView[];
+    content: ReadingContentView;
   } | null>(null);
 
   useEffect(() => {
@@ -96,7 +91,7 @@ export function HistoryDetail() {
     return <p className="m3-body-large text-onSurfaceVariant">Cargando lectura…</p>;
   }
 
-  const { content } = data;
+  const { content, cards: savedCards } = data;
   async function download() {
     setPdfError(false);
     try {
@@ -113,10 +108,30 @@ export function HistoryDetail() {
         }
         y += 4;
       }
+      async function cardThumbDataUrl(name: string, id?: string): Promise<string | null> {
+        const src = resolveCardImage({ name, id });
+        if (!src) return null;
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+          reader.readAsDataURL(blob);
+        });
+      }
       paragraph("MentaTarot", true);
       paragraph(content.titulo, true);
       paragraph(content.intro);
-      for (const card of content.cartas) {
+      for (let i = 0; i < content.cartas.length; i++) {
+        const card = content.cartas[i]!;
+        const drawn = savedCards[i];
+        const thumb = await cardThumbDataUrl(drawn?.name ?? card.carta, drawn?.id);
+        if (thumb) {
+          if (y > 240) { doc.addPage(); y = 24; }
+          doc.addImage(thumb, "WEBP", 22, y, 28, 48);
+          y += 52;
+        }
         paragraph(`${card.posicion} — ${card.carta} (${card.orientacion})`, true);
         paragraph(card.interpretacion);
       }
@@ -125,22 +140,14 @@ export function HistoryDetail() {
     } catch { setPdfError(true); }
   }
   return (
-    <article className="mx-auto max-w-3xl space-y-6">
-      <MdTextButtonEl onClick={() => navigate("/historial")}>← Historial</MdTextButtonEl>
-      <MdTextButtonEl onClick={download}>Descargar PDF</MdTextButtonEl>
+    <div className="space-y-4">
+      <div className="mx-auto flex max-w-3xl flex-wrap gap-2">
+        <MdTextButtonEl onClick={() => navigate("/historial")}>← Historial</MdTextButtonEl>
+        <MdTextButtonEl onClick={download}>Descargar PDF</MdTextButtonEl>
+      </div>
       {pdfError && <p role="alert">No pudimos crear el PDF. Volvé a intentar.</p>}
-      <h1 className="m3-display-small text-primary">{content.titulo}</h1>
-      <p className="m3-body-medium text-onSurfaceVariant">{data.reading_name}</p>
-      <p className="m3-body-large text-onSurfaceVariant">{content.intro}</p>
-      {content.cartas.map((block) => (
-        <MdFilledCardEl key={block.posicion}>
-          <h2 className="m3-title-large text-tertiary">
-            {block.posicion} — {block.carta}
-          </h2>
-          <p className="m3-body-large mt-3 text-onSurface">{block.interpretacion}</p>
-        </MdFilledCardEl>
-      ))}
-      <p className="m3-body-large text-center text-onSurfaceVariant">{content.cierre}</p>
-    </article>
+      <p className="m3-body-medium mx-auto max-w-3xl text-onSurfaceVariant">{data.reading_name}</p>
+      <ClientReadingView cards={data.cards} content={content} skipDraw />
+    </div>
   );
 }

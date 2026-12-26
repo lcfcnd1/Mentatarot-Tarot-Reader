@@ -235,3 +235,70 @@ body {
   transform: rotateY(180deg);
   background: var(--md-sys-color-surface-container-highest);
 }
+
+.tarot-card-front--art {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.tarot-card-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tarot-card-inner.is-reversed.is-flipped .tarot-card-art {
+  transform: rotate(180deg);
+}
+
+.tarot-card-orientation-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.reading-spread-card {
+  border: none;
+  background: none;
+  padding: 0;
+  width: min(100%, 7.75rem);
+}
+
+.reading-spread-art-frame {
+  width: 100%;
+  aspect-ratio: 400 / 690;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.reading-spread-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.reading-spread-art.is-inverted {
+  transform: rotate(180deg);
+}
+
+@media print {
+  .reading-card-spread {
+    break-inside: avoid;
+  }
+  .reading-spread-art-frame {
+    box-shadow: none;
+  }
+}
