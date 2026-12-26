@@ -85,7 +85,7 @@ export function AdminOrders() {
     try {
       const data = await api.admin.orderDetail(id);
       setDetail(data);
-      setEditStatus(data.order.raw_status);
+      setEditStatus(data.order.status === "rejected" ? "pending" : data.order.status);
       setEditRejected(data.order.rejected);
       setEditAnswers({ ...data.order.answers });
       setEditContent(data.reading ? (data.reading.content as ReadingContentData) : null);
@@ -97,7 +97,7 @@ export function AdminOrders() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedId) return;
+    if (!selectedId || !detail) return;
     setSaving(true);
     setSaveMsg("");
     setError("");
@@ -107,13 +107,16 @@ export function AdminOrders() {
         rejected?: boolean;
         answers?: Record<string, string>;
         reading?: { content: ReadingContentData };
-      } = {
-        status: editStatus,
-        rejected: editRejected,
-        answers: editAnswers,
-      };
-      if (editContent && detail?.reading) {
+      } = {};
+      if (editStatus !== detail.order.raw_status) body.status = editStatus;
+      if (editRejected !== detail.order.rejected) body.rejected = editRejected;
+      if (JSON.stringify(editAnswers) !== JSON.stringify(detail.order.answers)) body.answers = editAnswers;
+      if (editContent && detail.reading && JSON.stringify(editContent) !== JSON.stringify(detail.reading.content)) {
         body.reading = { content: editContent };
+      }
+      if (!Object.keys(body).length) {
+        setSaveMsg("No hay cambios para guardar.");
+        return;
       }
       await api.admin.patchOrder(selectedId, body);
       setSaveMsg("Cambios guardados.");
@@ -159,26 +162,34 @@ export function AdminOrders() {
         </MdOutlinedCardEl>
 
         <form onSubmit={save} className="flex flex-col gap-6">
-          <section>
-            <h3 className="m3-title-large text-tertiary">Estado del pedido</h3>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <M3Select label="Estado" value={editStatus} onValueChange={setEditStatus}>
-                {["pending", "paid", "generating", "completed", "failed"].map((s) => (
-                  <MdSelectOptionEl key={s} value={s}>
-                    <span slot="headline">{STATUS_LABELS[s] ?? s}</span>
-                  </MdSelectOptionEl>
-                ))}
-              </M3Select>
-              <label className="flex items-center gap-2 m3-body-medium pt-2">
-                <input
-                  type="checkbox"
-                  checked={editRejected}
-                  onChange={(e) => setEditRejected(e.target.checked)}
-                />
-                Marcar pago rechazado (solo pendiente)
-              </label>
-            </div>
-          </section>
+          {detail.reading || visible === "generating" ? (
+            <p>{visible === "generating" ? "Esperá a que termine la lectura para guardar cambios." : "Esta lectura ya está completada."}</p>
+          ) : (
+            <section>
+              <h3 className="m3-title-large text-tertiary">Estado del pedido</h3>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <M3Select label="Estado" value={editStatus} onValueChange={(value) => {
+                  setEditStatus(value);
+                  if (value !== "pending") setEditRejected(false);
+                }}>
+                  {["pending", "paid", "failed"].map((s) => (
+                    <MdSelectOptionEl key={s} value={s}>
+                      <span slot="headline">{STATUS_LABELS[s] ?? s}</span>
+                    </MdSelectOptionEl>
+                  ))}
+                </M3Select>
+                <label className="flex items-center gap-2 m3-body-medium pt-2">
+                  <input
+                    type="checkbox"
+                    disabled={editStatus !== "pending"}
+                    checked={editRejected}
+                    onChange={(e) => setEditRejected(e.target.checked)}
+                  />
+                  Marcar pago rechazado (solo pendiente)
+                </label>
+              </div>
+            </section>
+          )}
 
           <section>
             <h3 className="m3-title-large text-tertiary">Respuestas del formulario</h3>
@@ -219,7 +230,7 @@ export function AdminOrders() {
             </p>
           )}
 
-          <MdFilledButtonEl type="submit" disabled={saving}>
+          <MdFilledButtonEl type="submit" disabled={saving || visible === "generating"}>
             {saving ? "Guardando…" : "Guardar cambios"}
           </MdFilledButtonEl>
         </form>

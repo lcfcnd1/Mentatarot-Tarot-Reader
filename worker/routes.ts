@@ -517,9 +517,9 @@ app.post("/api/orders/:id/generate", async (c) => {
   const attempt = crypto.randomUUID();
   const claim = await c.env.DB.prepare(
     `UPDATE orders SET status = 'generating', generation_id = ?, updated_at = datetime('now')
-     WHERE id = ? AND paid_at IS NOT NULL AND (status IN ('paid','failed')
+     WHERE id = ? AND answers_json = ? AND paid_at IS NOT NULL AND (status IN ('paid','failed')
        OR (status = 'generating' AND updated_at <= datetime('now','-2 minutes')))`,
-  ).bind(attempt, orderId).run();
+  ).bind(attempt, orderId, order.answers_json).run();
   if (!claim.meta.changes) return jsonErr("Consultá el estado de tu lectura.", 409);
 
   try {
@@ -966,34 +966,24 @@ admin.patch("/orders/:id", async (c) => {
     .first<OrderRow>();
   if (!order) return jsonErr("Pedido no encontrado.", 404);
 
-  const statements: ReturnType<Env["DB"]["prepare"]>[] = [];
-
-  if (body.status !== undefined || body.rejected !== undefined) {
-    const resolved = resolveOrderStatusPatch(order, {
-      status: body.status,
-      rejected: body.rejected,
-    });
-    if ("error" in resolved) return jsonErr(resolved.error, 422);
-
-    const setPaidAt =
-      resolved.paid_at === null &&
-      resolved.status !== "pending" &&
-      !order.paid_at
-        ? ", paid_at = datetime('now')"
-        : resolved.paid_at === null && resolved.status === "pending"
-          ? ", paid_at = NULL"
-          : "";
-
-    const genClause =
-      resolved.generation_id === null && order.status === "generating"
-        ? ", generation_id = NULL"
-        : "";
-
-    statements.push(
-      c.env.DB.prepare(
-        `UPDATE orders SET status = ?, rejected = ?, updated_at = datetime('now')${setPaidAt}${genClause} WHERE id = ?`,
-      ).bind(resolved.status, resolved.rejected, orderId),
-    );
+  const existing = await c.env.DB.prepare("SELECT cards_json FROM readings WHERE order_id = ?")
+    .bind(orderId)
+    .first<{ cards_json: string }>();
+  if (body.status === undefined && body.rejected === undefined &&
+      body.answers === undefined && body.reading?.content === undefined) {
+    return jsonErr("No hay cambios para guardar.");
+  }
+  if (visibleStatus(order) === "generating") {
+    return jsonErr("Esperá a que termine la lectura antes de editar el pedido.", 409);
+  }
+  const resolved = resolveOrderStatusPatch(order, {
+    status: body.status ?? visibleStatus(order),
+    rejected: body.rejected,
+  });
+  if ("error" in resolved) return jsonErr(resolved.error, 422);
+  if (resolved.status === "generating") return jsonErr("La generación se inicia desde la tirada.", 422);
+  if ((resolved.status === "completed") !== Boolean(existing)) {
+    return jsonErr(existing ? "Este pedido ya tiene una lectura." : "Falta generar la lectura para completar el pedido.", 422);
   }
 
   if (body.answers !== undefined) {
@@ -1007,19 +997,20 @@ admin.patch("/orders/:id", async (c) => {
     if (errors.length) {
       return c.json({ error: "Revisá las respuestas del formulario.", fields: errors }, 422);
     }
-    statements.push(
-      c.env.DB.prepare(
-        "UPDATE orders SET answers_json = ?, updated_at = datetime('now') WHERE id = ?",
-      ).bind(JSON.stringify(body.answers), orderId),
-    );
   }
 
+  const statements = [
+    c.env.DB.prepare(
+      `UPDATE orders SET status = ?, rejected = ?, updated_at = datetime('now'),
+       paid_at = CASE WHEN ? = 'pending' THEN NULL ELSE COALESCE(paid_at, datetime('now')) END,
+       generation_id = NULL, answers_json = ?
+       WHERE id = ? AND status = ? AND rejected = ? AND generation_id IS ? AND answers_json = ?`,
+    ).bind(resolved.status, resolved.rejected, resolved.status,
+      body.answers === undefined ? order.answers_json : JSON.stringify(body.answers),
+      orderId, order.status, order.rejected, order.generation_id, order.answers_json),
+  ];
+
   if (body.reading?.content !== undefined) {
-    const existing = await c.env.DB.prepare(
-      "SELECT cards_json FROM readings WHERE order_id = ?",
-    )
-      .bind(orderId)
-      .first<{ cards_json: string }>();
     if (!existing) return jsonErr("Todavía no hay lectura generada para este pedido.", 404);
     const cards = JSON.parse(existing.cards_json) as unknown[];
     let content;
@@ -1029,16 +1020,13 @@ admin.patch("/orders/:id", async (c) => {
       return jsonErr(e instanceof Error ? e.message : "La lectura no es válida.", 422);
     }
     statements.push(
-      c.env.DB.prepare("UPDATE readings SET content_json = ? WHERE order_id = ?").bind(
-        JSON.stringify(content),
-        orderId,
-      ),
+      c.env.DB.prepare("UPDATE readings SET content_json = ? WHERE order_id = ? AND changes() = 1")
+        .bind(JSON.stringify(content), orderId),
     );
   }
 
-  if (!statements.length) return jsonErr("No hay cambios para guardar.");
-
-  await c.env.DB.batch(statements);
+  const [updated] = await c.env.DB.batch(statements);
+  if (!updated.meta.changes) return jsonErr("El pedido cambió. Volvé a abrirlo.", 409);
   return c.json({ ok: true });
 });
 

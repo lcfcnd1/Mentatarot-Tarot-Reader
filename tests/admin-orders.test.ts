@@ -82,7 +82,7 @@ describe("Admin pedidos", () => {
     expect(data.reading).toBeNull();
   });
 
-  it("actualiza estado, respuestas y lectura", async () => {
+  it("edita respuestas y lectura sin reabrir la compra", async () => {
     const content = {
       titulo: "Camino",
       intro: "Hoy miramos adentro.",
@@ -107,7 +107,7 @@ describe("Admin pedidos", () => {
     const patch = await adminFetch("orders/ord1", {
       method: "PATCH",
       body: JSON.stringify({
-        status: "paid",
+        status: "completed",
         answers: { f1: "María" },
         reading: {
           content: {
@@ -123,9 +123,34 @@ describe("Admin pedidos", () => {
       order: { status: string; answers: Record<string, string> };
       reading: { content: { titulo: string } };
     }>();
-    expect(detail.order.status).toBe("paid");
+    expect(detail.order.status).toBe("completed");
     expect(detail.order.answers.f1).toBe("María");
     expect(detail.reading.content.titulo).toBe("Nuevo camino");
+  });
+
+  it("editar un formulario abierto antes del pago conserva la confirmación", async () => {
+    await env.DB.prepare("UPDATE orders SET status='paid', paid_at=datetime('now') WHERE id='ord1'").run();
+    const res = await adminFetch("orders/ord1", {
+      method: "PATCH", body: JSON.stringify({ answers: { f1: "María" } }),
+    });
+    expect(res.status).toBe(200);
+    expect(await env.DB.prepare("SELECT status FROM orders WHERE id='ord1'").first("status")).toBe("paid");
+  });
+
+  it("impide simular una lectura en curso o terminada sin generarla", async () => {
+    for (const status of ["generating", "completed"]) {
+      const res = await adminFetch("orders/ord1", { method: "PATCH", body: JSON.stringify({ status }) });
+      expect(res.status).toBe(422);
+    }
+  });
+
+  it("conserva el intento activo al editar respuestas", async () => {
+    await env.DB.prepare("UPDATE orders SET status='generating', generation_id='live', paid_at=datetime('now') WHERE id='ord1'").run();
+    const res = await adminFetch("orders/ord1", {
+      method: "PATCH", body: JSON.stringify({ answers: { f1: "Otro" } }),
+    });
+    expect(res.status).toBe(409);
+    expect(await env.DB.prepare("SELECT generation_id FROM orders WHERE id='ord1'").first("generation_id")).toBe("live");
   });
 
   it("rechaza estados inválidos", async () => {
