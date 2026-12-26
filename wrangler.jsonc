@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mentatarot",
+  "keep_vars": true,
   "main": "worker/index.ts",
   "compatibility_date": "2025-12-25",
   "compatibility_flags": ["nodejs_compat"],
@@ -22,7 +23,7 @@
     }
   ],
   "vars": {
-    "XAI_MODEL": "grok-4-1-fast",
+    "XAI_MODEL": "grok-4.20-0309-non-reasoning",
     "APP_URL": "https://tarot.mentatarot.top",
     "ADMIN_EMAILS": "lcfcndw@gmail.com",
     "MERCADOPAGO_MOCK": "false"

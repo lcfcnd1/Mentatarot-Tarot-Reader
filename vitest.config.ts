@@ -27,7 +27,7 @@ export default defineWorkersConfig({
             ADMIN_EMAILS: "admin@test.com",
             MERCADOPAGO_MOCK: "true",
             XAI_API_KEY: "test",
-            XAI_MODEL: "grok-4-1-fast",
+            XAI_MODEL: "grok-4.20-0309-non-reasoning",
           },
         },
       },
