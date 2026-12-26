@@ -21,16 +21,22 @@ import "./tarot-fan-3d.css";
 const CARD_COUNT = 8;
 const TEXTURE_W = 512;
 const TEXTURE_H = 768;
+const FAN_MIN_DEG = -42;
+const FAN_MAX_DEG = 42;
+const Z_STEP = 0.065;
 
 type CardBase = {
+  pivot: Group;
   mesh: Mesh;
-  oy: number;
-  ox: number;
-  oz: number;
-  ry: number;
-  rx: number;
+  baseAngle: number;
+  baseOz: number;
+  cardH: number;
   phase: number;
 };
+
+function deg(v: number) {
+  return (v * Math.PI) / 180;
+}
 
 function createSharedTexture(): CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -46,37 +52,66 @@ function createSharedTexture(): CanvasTexture {
   return texture;
 }
 
+function fanMetrics(width: number, height: number) {
+  const aspect = width / height;
+  const portrait = aspect < 1;
+  const narrow = portrait && aspect < 0.52;
+
+  const cardW = narrow ? 0.56 : portrait ? 0.68 : 0.96;
+  const cardH = cardW * 1.5;
+
+  const fov = narrow ? 34 : portrait ? 36 : 40;
+  let camZ = portrait ? 8.4 : 6.2;
+  if (narrow) camZ = 9.6;
+  camZ += (1 - Math.min(aspect, 1)) * 0.55;
+
+  const groupScale = narrow ? 0.9 : portrait ? 0.98 : 1.14;
+  const groupY = narrow ? -0.28 : portrait ? -0.18 : 0.02;
+  const tiltX = portrait ? 0.1 : 0.085;
+  const pivotArc = narrow ? 0.42 : portrait ? 0.32 : 0.22;
+
+  return { aspect, portrait, narrow, cardW, cardH, fov, camZ, groupScale, groupY, tiltX, pivotArc };
+}
+
 function layoutCards(
   group: Group,
   geometry: PlaneGeometry,
   material: MeshLambertMaterial,
+  cardW: number,
+  cardH: number,
+  pivotArc: number,
 ): CardBase[] {
   const bases: CardBase[] = [];
-  const spread = 1.22;
-  const cardW = 1.58;
-  const cardH = cardW * 1.5;
 
   for (let i = 0; i < CARD_COUNT; i++) {
-    const u = i / (CARD_COUNT - 1);
-    const angle = (u - 0.5) * spread;
-    const depth = Math.cos(angle * 0.9);
+    const t = i / (CARD_COUNT - 1);
+    const angleDeg = FAN_MIN_DEG + t * (FAN_MAX_DEG - FAN_MIN_DEG);
+    const baseAngle = deg(angleDeg);
+    const baseOz = i * Z_STEP;
+
+    const pivot = new Group();
+    pivot.position.x = Math.sin(baseAngle) * pivotArc;
+    pivot.position.z = -Math.cos(baseAngle) * pivotArc * 0.22;
+    pivot.rotation.y = baseAngle;
 
     const mesh = new Mesh(geometry, material);
     mesh.scale.set(cardW, cardH, 1);
+    mesh.position.set(0, cardH / 2, baseOz);
+    mesh.renderOrder = i;
 
-    const ox = Math.sin(angle) * 2.95;
-    const oy = -0.48 + depth * 0.38 + (1 - Math.abs(u - 0.5) * 2) * 0.22;
-    const oz = -depth * 0.88 - Math.abs(angle) * 0.32;
-    const ry = -angle * 1.05;
-    const rx = 0.14 - Math.abs(angle) * 0.06;
+    pivot.add(mesh);
+    group.add(pivot);
 
-    mesh.position.set(ox, oy, oz);
-    mesh.rotation.set(rx, ry, 0);
-
-    group.add(mesh);
-    bases.push({ mesh, oy, ox, oz, ry, rx, phase: i * 0.9 });
+    bases.push({ pivot, mesh, baseAngle, baseOz, cardH, phase: i * 0.85 });
   }
   return bases;
+}
+
+function aimCamera(camera: PerspectiveCamera, metrics: ReturnType<typeof fanMetrics>) {
+  camera.fov = metrics.fov;
+  camera.position.set(0, 0.18, metrics.camZ);
+  camera.lookAt(0, metrics.groupY + 0.55, 0.35);
+  camera.updateProjectionMatrix();
 }
 
 export function TarotFanScene3D() {
@@ -87,22 +122,20 @@ export function TarotFanScene3D() {
     if (!host) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const isWide = window.innerWidth >= 768;
 
     const scene = new Scene();
-    const camera = new PerspectiveCamera(isWide ? 40 : 46, 1, 0.1, 40);
-    camera.position.set(0, 0.22, isWide ? 5.15 : 4.75);
-    camera.lookAt(0, 0.05, 0);
+    const camera = new PerspectiveCamera(40, 1, 0.1, 50);
 
     const renderer = new WebGLRenderer({
       alpha: true,
-      antialias: isWide,
+      antialias: window.innerWidth >= 768,
       powerPreference: "low-power",
       stencil: false,
       depth: true,
     });
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.sortObjects = true;
     host.appendChild(renderer.domElement);
 
     const geometry = new PlaneGeometry(1, 1);
@@ -113,18 +146,33 @@ export function TarotFanScene3D() {
     });
 
     const fanGroup = new Group();
-    fanGroup.position.y = isWide ? 0.15 : 0.05;
-    fanGroup.scale.setScalar(isWide ? 1.22 : 1.1);
+    fanGroup.rotation.x = deg(8);
     scene.add(fanGroup);
 
-    const cardBases = layoutCards(fanGroup, geometry, material);
+    let metrics = fanMetrics(host.clientWidth || 390, host.clientHeight || 844);
+    let cardBases = layoutCards(
+      fanGroup,
+      geometry,
+      material,
+      metrics.cardW,
+      metrics.cardH,
+      metrics.pivotArc,
+    );
 
-    const ambient = new AmbientLight(0xbfc9c3, 0.55);
+    const applyMetrics = (m: ReturnType<typeof fanMetrics>) => {
+      fanGroup.position.y = m.groupY;
+      fanGroup.scale.setScalar(m.groupScale);
+      fanGroup.rotation.x = m.tiltX;
+      aimCamera(camera, m);
+    };
+    applyMetrics(metrics);
+
+    const ambient = new AmbientLight(0xbfc9c3, 0.58);
     scene.add(ambient);
-    const key = new DirectionalLight(0xe6c77e, 0.95);
+    const key = new DirectionalLight(0xe6c77e, 1);
     key.position.set(2.5, 4, 3);
     scene.add(key);
-    const fill = new PointLight(0x8fd8be, 0.45, 18);
+    const fill = new PointLight(0x8fd8be, 0.48, 20);
     fill.position.set(-2, 1.5, 2.5);
     scene.add(fill);
 
@@ -132,13 +180,31 @@ export function TarotFanScene3D() {
     let frame = 0;
     let running = true;
     let visible = document.visibilityState === "visible";
+    const baseGroupY = () => metrics.groupY;
 
     const resize = () => {
       const w = host.clientWidth;
       const h = host.clientHeight;
       if (!w || !h) return;
       camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      const next = fanMetrics(w, h);
+      const cardSizeChanged =
+        Math.abs(next.cardW - metrics.cardW) > 0.001 ||
+        Math.abs(next.pivotArc - metrics.pivotArc) > 0.001;
+
+      if (cardSizeChanged) {
+        fanGroup.clear();
+        cardBases = layoutCards(
+          fanGroup,
+          geometry,
+          material,
+          next.cardW,
+          next.cardH,
+          next.pivotArc,
+        );
+      }
+      metrics = next;
+      applyMetrics(metrics);
       renderer.setSize(w, h, false);
     };
     resize();
@@ -150,16 +216,17 @@ export function TarotFanScene3D() {
     const tick = () => {
       if (!running || !visible) return;
       const t = clock.getElapsedTime();
+      const breathe = Math.sin(t * 0.45) * 0.028;
+      fanGroup.position.y = baseGroupY() + breathe;
+      fanGroup.rotation.z = Math.sin(t * 0.18) * 0.012;
+
       for (const b of cardBases) {
-        const bob = Math.sin(t * 0.55 + b.phase) * 0.055;
-        const sway = Math.sin(t * 0.38 + b.phase * 1.1) * 0.025;
-        b.mesh.position.y = b.oy + bob;
-        b.mesh.position.x = b.ox + sway * 0.35;
-        b.mesh.rotation.y = b.ry + Math.sin(t * 0.32 + b.phase) * 0.04;
-        b.mesh.rotation.x = b.rx + Math.cos(t * 0.28 + b.phase) * 0.022;
-        b.mesh.rotation.z = Math.sin(t * 0.22 + b.phase) * 0.018;
+        b.pivot.rotation.y = b.baseAngle + Math.sin(t * 0.28 + b.phase) * 0.012;
+        b.mesh.position.z = b.baseOz;
+        b.mesh.position.y = b.cardH / 2 + Math.sin(t * 0.5 + b.phase) * 0.012;
+        b.mesh.rotation.z = Math.sin(t * 0.35 + b.phase) * 0.008;
+        b.mesh.rotation.x = Math.sin(t * 0.3 + b.phase) * 0.006;
       }
-      fanGroup.rotation.y = Math.sin(t * 0.14) * 0.08;
       renderOnce();
       frame = requestAnimationFrame(tick);
     };

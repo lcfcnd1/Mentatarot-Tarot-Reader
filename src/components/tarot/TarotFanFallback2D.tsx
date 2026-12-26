@@ -31,16 +31,17 @@ export function TarotFanFallback2D() {
     const cy = h * 0.48;
     const cardW = Math.min(w * 0.22, h * 0.28);
     const cardH = cardW * 1.5;
-    const spread = 0.95;
+    const spread = (84 * Math.PI) / 180;
 
     for (let i = 0; i < CARD_COUNT; i++) {
       const u = i / (CARD_COUNT - 1);
       const angle = (u - 0.5) * spread;
-      const depth = 1 - Math.abs(u - 0.5) * 0.35;
+      const depth = 1 - Math.abs(u - 0.5) * 0.2;
 
       ctx.save();
-      ctx.translate(cx + Math.sin(angle) * w * 0.34, cy + depth * 12);
+      ctx.translate(cx, cy + depth * 8);
       ctx.rotate(angle);
+      ctx.translate(0, -cardH * 0.88);
       ctx.globalAlpha = 0.55 + depth * 0.25;
       ctx.drawImage(off, -cardW / 2, -cardH * 0.92, cardW, cardH);
       ctx.restore();
