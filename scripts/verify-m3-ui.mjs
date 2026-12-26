@@ -38,6 +38,13 @@ async function checkM3Elements(page, route) {
   if (route === "/" && !tags.includes("md-filled-button")) {
     errors.push(`Landing sin md-filled-button`);
   }
+  if (route === "/") {
+    const hasFan = await page.evaluate(() => {
+      const c = document.querySelector(".tarot-fan-3d canvas, .tarot-fan-3d__canvas");
+      return Boolean(c && c.width > 0 && c.height > 0);
+    });
+    if (!hasFan) errors.push(`Landing sin canvas del abanico 3D/fallback`);
+  }
   if (route === "/login" && !tags.includes("md-outlined-text-field")) {
     errors.push(`Login sin md-outlined-text-field`);
   }

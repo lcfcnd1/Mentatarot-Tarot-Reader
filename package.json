@@ -22,7 +22,8 @@
     "lit": "^3.3.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "react-router-dom": "^7.11.0"
+    "react-router-dom": "^7.11.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.17.1",
@@ -30,6 +31,7 @@
     "@cloudflare/workers-types": "^4.20251225.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^5.1.2",
     "autoprefixer": "^10.4.23",
     "playwright": "^1.49.1",

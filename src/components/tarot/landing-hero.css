@@ -1,15 +1,34 @@
-.landing-hero-scrim {
+/* Legibilidad del copy sin enterrar el abanico 3D */
+.landing-hero-copy {
+  position: relative;
+  z-index: 10;
+}
+
+.landing-hero-copy h1 {
+  text-shadow:
+    0 0 28px rgba(14, 21, 19, 0.75),
+    0 2px 18px rgba(14, 21, 19, 0.9);
+}
+
+.landing-hero-copy .landing-hero-sub,
+.landing-hero-copy .landing-hero-body {
+  text-shadow:
+    0 0 22px rgba(14, 21, 19, 0.7),
+    0 1px 12px rgba(14, 21, 19, 0.85);
+}
+
+.landing-hero-copy md-filled-button {
+  filter: drop-shadow(0 4px 20px rgba(14, 21, 19, 0.55));
+}
+
+.landing-hero-glow {
   position: absolute;
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 85% 58% at 50% 40%,
-      rgba(14, 21, 19, 0.88) 0%,
-      rgba(14, 21, 19, 0.55) 42%,
-      transparent 72%
-    ),
-    radial-gradient(ellipse 120% 95% at 50% 105%, rgba(9, 14, 12, 0.92) 0%, transparent 55%),
-    radial-gradient(ellipse 100% 80% at 50% -10%, rgba(9, 14, 12, 0.75) 0%, transparent 50%);
+  background: radial-gradient(
+    ellipse 42% 38% at 50% 44%,
+    rgba(14, 21, 19, 0.28) 0%,
+    transparent 72%
+  );
 }
