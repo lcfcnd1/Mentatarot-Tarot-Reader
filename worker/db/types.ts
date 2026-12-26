@@ -39,6 +39,8 @@ export interface OrderRow {
   price_ars: number;
   snapshot: string | null;
   rejected: number;
+  generation_id: string | null;
+  created_at: string;
   updated_at: string;
   answers_json: string;
   mp_preference_id: string | null;

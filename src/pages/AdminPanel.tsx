@@ -19,6 +19,7 @@ import {
   MdSymbol,
   MdTabsEl,
 } from "../material/mwc";
+import { AdminOrders } from "./AdminOrders";
 
 type ReadingType = {
   id: string;
@@ -45,6 +46,7 @@ export function AdminPanel() {
   const [types, setTypes] = useState<ReadingType[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [fields, setFields] = useState<FieldRow[]>([]);
+  const [section, setSection] = useState(0);
   const [tab, setTab] = useState(0);
   const [creating, setCreating] = useState(false);
 
@@ -96,7 +98,23 @@ export function AdminPanel() {
           "Lecturas fallidas": stats.failed,
         }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd className="m3-title-large text-primary">{value}</dd></div>)}
       </dl>}
-      <div className="mt-8 grid gap-6 lg:grid-cols-[240px_1fr]">
+      <MdTabsEl
+        className="mt-8"
+        activeTabIndex={section}
+        onChange={(e: Event) => {
+          const target = e.target as HTMLElement & { activeTabIndex: number };
+          setSection(target.activeTabIndex);
+        }}
+      >
+        <MdPrimaryTabEl>Catálogo</MdPrimaryTabEl>
+        <MdPrimaryTabEl>Pedidos</MdPrimaryTabEl>
+      </MdTabsEl>
+      <MdDividerEl className="my-4" />
+
+      {section === 1 ? (
+        <AdminOrders />
+      ) : (
+      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
           <MdFilledTonalButtonEl className="w-full" onClick={() => setCreating((v) => !v)}>
             {creating ? "Cancelar" : "Nueva lectura"}
@@ -306,6 +324,7 @@ export function AdminPanel() {
           </p>
         )}
       </div>
+      )}
     </div>
   );
 }
