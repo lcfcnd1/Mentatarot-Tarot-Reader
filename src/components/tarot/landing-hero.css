@@ -1,34 +1,54 @@
-/* Legibilidad del copy sin enterrar el abanico 3D */
 .landing-hero-copy {
+  --card: min(24vw, 29svh, 255px);
   position: relative;
-  z-index: 10;
+  isolation: isolate;
+  padding-block: calc(var(--card) * 1.16 + 40px) 38px;
+  background: radial-gradient(ellipse at 50% 38%, #245547 0%, #112922 43%, #0e1513 76%);
 }
-
-.landing-hero-copy h1 {
-  text-shadow:
-    0 0 28px rgba(14, 21, 19, 0.75),
-    0 2px 18px rgba(14, 21, 19, 0.9);
+.fan-sky {
+  position: absolute;
+  inset: calc(var(--card) * -1.25) -24px auto;
+  height: calc(var(--card) * 1.85);
+  pointer-events: none;
+  z-index: -1;
+  mask-image: linear-gradient(black 40%, transparent 96%);
 }
-
-.landing-hero-copy .landing-hero-sub,
-.landing-hero-copy .landing-hero-body {
-  text-shadow:
-    0 0 22px rgba(14, 21, 19, 0.7),
-    0 1px 12px rgba(14, 21, 19, 0.85);
+.fan-deck {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  width: var(--card);
+  aspect-ratio: 2/3;
+  transform: translateX(-50%);
 }
-
-.landing-hero-copy md-filled-button {
-  filter: drop-shadow(0 4px 20px rgba(14, 21, 19, 0.55));
-}
-
-.landing-hero-glow {
+.fan-master { position: absolute; width: 100%; clip-path: inset(100%); }
+.fan-card {
   position: absolute;
   inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 42% 38% at 50% 44%,
-    rgba(14, 21, 19, 0.28) 0%,
-    transparent 72%
-  );
+  transform-origin: 50% 132%;
+  transform: rotate(var(--angle));
+  animation: unfold 1.35s cubic-bezier(.2,.75,.2,1) both;
+}
+.fan-card svg {
+  width: 100%;
+  filter: drop-shadow(0 6px 9px #020e0ac9);
+  animation: drift 6s ease-in-out var(--phase) infinite alternate;
+}
+@keyframes unfold { from { opacity: 0; transform: translateY(12%) rotate(0); } }
+@keyframes drift { from { transform: translateY(-3%); } to { transform: translateY(3%); } }
+.landing-hero-copy h1 {
+  font: 600 clamp(3.5rem, 8vw, 6.7rem)/1 "Cormorant Garamond", Georgia, serif;
+  letter-spacing: -.055em;
+  color: #e3fff2;
+  text-shadow: 0 3px 15px #041510, 0 0 44px #061612;
+}
+.landing-hero-sub { letter-spacing: .18em; text-transform: uppercase; color: #ebd098; }
+.landing-hero-body { color: #d2e4dc; text-wrap: balance; }
+.landing-hero-copy md-filled-button { --md-filled-button-container-height: 52px; }
+@media(max-width: 650px) {
+  .landing-hero-copy { --card: min(24vw, 24svh); }
+  .fan-sky { mask-image: linear-gradient(black 45%, transparent 100%); }
+}
+@media(prefers-reduced-motion: reduce) {
+  .fan-card, .fan-card svg { animation: none; }
 }

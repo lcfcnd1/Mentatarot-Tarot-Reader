@@ -25,6 +25,7 @@ export function RiderWaiteCardBack({ className = "" }: { className?: string }) {
         </radialGradient>
       </defs>
 
+      <g id="rider-back">
       {/* Cuerpo de la carta */}
       <rect x="4" y="4" width="192" height="292" rx="14" fill="url(#rw-bg)" />
       <rect
@@ -52,6 +53,13 @@ export function RiderWaiteCardBack({ className = "" }: { className?: string }) {
 
       <ellipse cx="100" cy="128" rx="72" ry="88" fill="url(#rw-glow)" />
 
+      <g stroke="#edcf8c" strokeWidth=".8" fill="none">
+        {Array.from({length: 24}, (_, i) => (
+          <path key={i} d="M96 76 L100 55 L104 76 Z" transform={`rotate(${i*15} 100 130)`} />
+        ))}
+        <path d="M56 37H86L100 27L114 37H144 M56 41H86L100 51L114 41H144"/>
+        <circle cx="100" cy="39" r="4" fill="#edcf8c"/>
+      </g>
       {/* Esquinas ornamentales */}
       {[
         [38, 38],
@@ -117,6 +125,7 @@ export function RiderWaiteCardBack({ className = "" }: { className?: string }) {
       >
         ✦ ✦ ✦
       </text>
+      </g>
     </svg>
   );
 }

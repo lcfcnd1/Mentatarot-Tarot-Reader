@@ -1,24 +1,3 @@
-/* Navigation rail (desktop): tabs M3 en columna, sin barra inferior */
-.m3-navigation-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  width: 80px;
-  padding: 1rem 0;
-  background: var(--md-sys-color-surface-container-low);
-  border-right: 1px solid var(--md-sys-color-outline-variant);
-}
-
-.m3-navigation-rail md-navigation-tab {
-  --md-navigation-tab-container-height: 56px;
-  width: 56px;
-}
-
-.m3-navigation-rail md-navigation-tab::part(container) {
-  flex-direction: column;
-}
-
 .m3-top-app-bar {
   display: flex;
   align-items: center;
@@ -38,6 +17,7 @@
 }
 
 md-navigation-bar {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--md-sys-color-outline-variant);
   background: var(--md-sys-color-surface-container-low);
 }

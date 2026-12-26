@@ -40,10 +40,10 @@ async function checkM3Elements(page, route) {
   }
   if (route === "/") {
     const hasFan = await page.evaluate(() => {
-      const c = document.querySelector(".tarot-fan-3d canvas, .tarot-fan-3d__canvas");
-      return Boolean(c && c.width > 0 && c.height > 0);
+      const cards = [...document.querySelectorAll(".fan-card svg use")];
+      return cards.length === 9 && cards.every(card => card.getBBox().width > 0);
     });
-    if (!hasFan) errors.push(`Landing sin canvas del abanico 3D/fallback`);
+    if (!hasFan) errors.push(`Landing sin abanico de cartas`);
   }
   if (route === "/login" && !tags.includes("md-outlined-text-field")) {
     errors.push(`Login sin md-outlined-text-field`);
