@@ -25,6 +25,31 @@ export const MAJOR_ARCANA = [
   "El Mundo",
 ] as const;
 
+const MAJOR_WIKI_SUFFIXES = [
+  "00 The Fool",
+  "01 The Magician",
+  "02 The High Priestess",
+  "03 The Empress",
+  "04 The Emperor",
+  "05 The Hierophant",
+  "06 The Lovers",
+  "07 The Chariot",
+  "08 Strength",
+  "09 The Hermit",
+  "10 Wheel of Fortune",
+  "11 Justice",
+  "12 The Hanged Man",
+  "13 Death",
+  "14 Temperance",
+  "15 The Devil",
+  "16 The Tower",
+  "17 The Star",
+  "18 The Moon",
+  "19 The Sun",
+  "20 Judgement",
+  "21 The World",
+] as const;
+
 const RANKS = [
   "As",
   "Dos",
@@ -46,6 +71,65 @@ const SUITS = ["Copas", "Oros", "Espadas", "Bastos"] as const;
 
 export type Suit = (typeof SUITS)[number];
 
+const SUIT_ID_SLUG: Record<Suit, string> = {
+  Copas: "copas",
+  Oros: "oros",
+  Espadas: "espadas",
+  Bastos: "bastos",
+};
+
+const SUIT_WIKI_EN: Record<Suit, string> = {
+  Copas: "Cups",
+  Oros: "Pentacles",
+  Espadas: "Swords",
+  Bastos: "Wands",
+};
+
+export interface CardDefinition {
+  id: string;
+  name: string;
+  /** Nombre de archivo en Wikimedia Commons (sin prefijo File:). */
+  wikiFile: string;
+}
+
+function minorWikiFile(suit: Suit, rankIndex: number): string {
+  const rankNum = rankIndex + 1;
+  const rankStr = String(rankNum).padStart(2, "0");
+  const en = SUIT_WIKI_EN[suit];
+  let suffix = "";
+  if (rankNum === 1) suffix = " (Ace)";
+  else if (rankNum === 11) suffix = " (Page)";
+  else if (rankNum === 12) suffix = " (Knight)";
+  else if (rankNum === 13) suffix = " (Queen)";
+  else if (rankNum === 14) suffix = " (King)";
+  return `RWS Tarot 1910 - ${en} ${rankStr}${suffix}.png`;
+}
+
+function buildCatalog(): CardDefinition[] {
+  const majors: CardDefinition[] = MAJOR_ARCANA.map((name, index) => ({
+    id: `major-${String(index).padStart(2, "0")}`,
+    name,
+    wikiFile: `RWS Tarot 1910 - ${MAJOR_WIKI_SUFFIXES[index]}.png`,
+  }));
+
+  const minors: CardDefinition[] = [];
+  for (const suit of SUITS) {
+    const slug = SUIT_ID_SLUG[suit];
+    RANKS.forEach((rank, rankIndex) => {
+      const rankNum = rankIndex + 1;
+      minors.push({
+        id: `${slug}-${String(rankNum).padStart(2, "0")}`,
+        name: `${rank} de ${suit}`,
+        wikiFile: minorWikiFile(suit, rankIndex),
+      });
+    });
+  }
+
+  return [...majors, ...minors];
+}
+
+export const CARD_CATALOG: readonly CardDefinition[] = buildCatalog();
+
 function minorArcana(): string[] {
   const cards: string[] = [];
   for (const suit of SUITS) {
@@ -65,6 +149,7 @@ export interface DrawnCard {
   orientation: CardOrientation;
   position: number;
   positionLabel?: string;
+  id?: string;
 }
 
 /** Fisher–Yates shuffle with crypto RNG */
@@ -83,7 +168,7 @@ export function drawSpread(
   positionLabels?: string[],
 ): DrawnCard[] {
   if (count < 1 || count > FULL_DECK.length) {
-    throw new Error(`Cantidad de cartas inválida: ${count}`);
+    throw new Error(`Cantidad de cartas inválidas: ${count}`);
   }
   let byteIdx = 0;
   const random = () => {
@@ -95,15 +180,16 @@ export function drawSpread(
     return view.getUint32(0, true) / 0x100000000;
   };
 
-  const shuffled = shuffleDeck([...FULL_DECK], random);
+  const shuffled = shuffleDeck([...CARD_CATALOG], random);
   const picked = shuffled.slice(0, count);
 
-  return picked.map((name, index) => {
+  return picked.map((card, index) => {
     const orientationBit = randomBytes[byteIdx % randomBytes.length]! & 1;
     byteIdx++;
     const orientation: CardOrientation = orientationBit ? "invertida" : "derecha";
     return {
-      name,
+      id: card.id,
+      name: card.name,
       orientation,
       position: index + 1,
       positionLabel: positionLabels?.[index],

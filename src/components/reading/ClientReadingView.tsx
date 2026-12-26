@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TarotCard } from "../tarot/TarotCard";
 import {
   MdFilledCardEl,
@@ -6,10 +6,13 @@ import {
   MdOutlinedButtonEl,
 } from "../../material/mwc";
 import type { ReadingCardView, ReadingContentView } from "../../lib/reading-display";
+import { ReadingCardSpread, spreadCardsFromReading } from "./ReadingCardSpread";
 
 type Props = {
   cards: ReadingCardView[];
   content: ReadingContentView;
+  /** Si es true, saltea el ritual de revelar cartas (historial). */
+  skipDraw?: boolean;
   /** Acción principal al finalizar (p. ej. ir al historial). */
   primaryAction?: { label: string; onClick: () => void };
   /** Acción secundaria opcional (p. ej. ajustar datos en pruebas). */
@@ -19,23 +22,30 @@ type Props = {
 export function ClientReadingView({
   cards,
   content,
+  skipDraw = false,
   primaryAction,
   secondaryAction,
 }: Props) {
-  const [phase, setPhase] = useState<"draw" | "reading">("draw");
-  const [revealed, setRevealed] = useState(0);
+  const [phase, setPhase] = useState<"draw" | "reading">(skipDraw ? "reading" : "draw");
+  const [revealed, setRevealed] = useState(skipDraw ? cards.length : 0);
+
+  const spreadCards = useMemo(
+    () => spreadCardsFromReading(cards, content.cartas),
+    [cards, content.cartas],
+  );
 
   useEffect(() => {
-    setPhase("draw");
-    setRevealed(0);
-  }, [cards, content]);
+    setPhase(skipDraw ? "reading" : "draw");
+    setRevealed(skipDraw ? cards.length : 0);
+  }, [cards, content, skipDraw]);
 
   useEffect(() => {
+    if (skipDraw) return;
     if (revealed >= cards.length && cards.length > 0) {
       const t = setTimeout(() => setPhase("reading"), 600);
       return () => clearTimeout(t);
     }
-  }, [revealed, cards.length]);
+  }, [revealed, cards.length, skipDraw]);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -50,6 +60,7 @@ export function ClientReadingView({
               <TarotCard
                 key={`${c.name}-${i}`}
                 name={c.name}
+                cardId={c.id}
                 reversed={c.orientation === "invertida"}
                 onRevealed={() => setRevealed((n) => n + 1)}
               />
@@ -60,12 +71,16 @@ export function ClientReadingView({
 
       {phase === "reading" && (
         <article className="space-y-6">
+          <ReadingCardSpread cards={spreadCards} />
           <header className="text-center">
             <h1 className="m3-display-small text-primary">{content.titulo}</h1>
             <p className="m3-body-large mt-4 text-onSurfaceVariant">{content.intro}</p>
           </header>
           {content.cartas.map((block) => (
-            <MdFilledCardEl key={block.posicion}>
+            <MdFilledCardEl
+              key={block.posicion}
+              id={`lectura-carta-${slugAnchor(block.posicion)}`}
+            >
               <h2 className="m3-title-large text-tertiary">
                 {block.posicion} — {block.carta}{" "}
                 <span className="m3-body-small text-onSurfaceVariant">({block.orientacion})</span>
@@ -94,4 +109,12 @@ export function ClientReadingView({
       )}
     </div>
   );
+}
+
+function slugAnchor(posicion: string): string {
+  return posicion
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9áéíóúñü-]/gi, "");
 }
