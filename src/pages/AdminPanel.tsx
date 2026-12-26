@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import { AdminTestReading } from "./AdminTestReading";
 import {
   M3FormError,
   M3Select,
@@ -50,6 +51,7 @@ export function AdminPanel() {
 
   const [stats, setStats] = useState<Awaited<ReturnType<typeof api.admin.stats>>>();
   const [error, setError] = useState("");
+  const [section, setSection] = useState(0);
 
   const load = async () => {
     const res = await api.admin.listTypes();
@@ -96,7 +98,26 @@ export function AdminPanel() {
           "Lecturas fallidas": stats.failed,
         }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd className="m3-title-large text-primary">{value}</dd></div>)}
       </dl>}
-      <div className="mt-8 grid gap-6 lg:grid-cols-[240px_1fr]">
+      <MdTabsEl
+        className="mt-8"
+        activeTabIndex={section}
+        onChange={(e: Event) => {
+          const target = e.target as HTMLElement & { activeTabIndex: number };
+          setSection(target.activeTabIndex);
+        }}
+      >
+        <MdPrimaryTabEl>Catálogo</MdPrimaryTabEl>
+        <MdPrimaryTabEl>Pruebas</MdPrimaryTabEl>
+      </MdTabsEl>
+      <MdDividerEl className="my-4" />
+
+      {section === 1 ? (
+        <div className="mt-2">
+          <h2 className="m3-headline-small text-tertiary">Probar lectura</h2>
+          <AdminTestReading />
+        </div>
+      ) : (
+      <div className="mt-2 grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
           <MdFilledTonalButtonEl className="w-full" onClick={() => setCreating((v) => !v)}>
             {creating ? "Cancelar" : "Nueva lectura"}
@@ -306,6 +327,7 @@ export function AdminPanel() {
           </p>
         )}
       </div>
+      )}
     </div>
   );
 }

@@ -119,5 +119,57 @@ export const api = {
       }),
     deleteField: (fieldId: string) =>
       request<{ ok: boolean }>(`/api/admin/fields/${fieldId}`, { method: "DELETE" }),
+    testReading: (readingTypeId: string, answers: Record<string, string>) =>
+      request<{
+        reading: {
+          id: string;
+          cards: unknown[];
+          content: unknown;
+          answers: Record<string, string>;
+          promptSnapshot: string;
+          readingType: {
+            id: string;
+            name: string;
+            description: string;
+            card_count: number;
+            active: boolean;
+          };
+          generatedAt: string;
+        };
+      }>("/api/admin/test-reading", {
+        method: "POST",
+        body: JSON.stringify({ readingTypeId, answers }),
+      }),
+    listTestReadings: (readingTypeId?: string) => {
+      const q = readingTypeId
+        ? `?readingTypeId=${encodeURIComponent(readingTypeId)}`
+        : "";
+      return request<{
+        tests: Array<{
+          id: string;
+          reading_type_id: string;
+          reading_type_name: string;
+          created_at: string;
+        }>;
+      }>(`/api/admin/test-readings${q}`);
+    },
+    getTestReading: (id: string) =>
+      request<{
+        test: {
+          id: string;
+          adminEmail: string;
+          readingTypeId: string;
+          readingTypeName: string;
+          promptSnapshot: string;
+          answers: Record<string, string>;
+          cards: unknown[];
+          content: unknown;
+          createdAt: string;
+        };
+      }>(`/api/admin/test-readings/${encodeURIComponent(id)}`),
+    deleteTestReading: (id: string) =>
+      request<{ ok: boolean }>(`/api/admin/test-readings/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
   },
 };
