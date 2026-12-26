@@ -21,6 +21,14 @@ describe("markOrderPaid idempotencia", () => {
     ]);
   });
 
+  it("un rechazo admite una confirmacion posterior sin duplicar pagos", async () => {
+    await env.DB.prepare("UPDATE orders SET rejected=1").run();
+    expect(await markOrderPaid(env, "ord1", "p", 1)).toBe("invalid");
+    const results = await Promise.all(["a","b"].map(id => markOrderPaid(env,"ord1",id,1000)));
+    expect(results.sort()).toEqual(["duplicate","ok"]);
+    expect(await env.DB.prepare("SELECT status,rejected FROM orders").first()).toEqual({status:"paid",rejected:0});
+  });
+
   it("paga una vez y duplica no cambia estado", async () => {
     const first = await markOrderPaid(env as never, "ord1", "pay-1", 1000);
     expect(first).toBe("ok");

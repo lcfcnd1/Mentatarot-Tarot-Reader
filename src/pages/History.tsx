@@ -3,48 +3,65 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import {
   MdFilledCardEl,
-  MdListEl,
-  MdListItemEl,
+
   MdTextButtonEl,
 } from "../material/mwc";
 
 export function HistoryList() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<
-    Array<{ id: string; reading_name: string; created_at: string }>
-  >([]);
+  const [items, setItems] = useState<Awaited<ReturnType<typeof api.readings>>["readings"]>([]);
+  const [orders, setOrders] = useState<Awaited<ReturnType<typeof api.orders>>["orders"]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const labels: Record<string,string> = {
+    pending:"Verificar pago", rejected:"Pago rechazado", paid:"Iniciar lectura",
+    failed:"Reintentar sin pagar", generating:"Consultar progreso",
+  };
 
-  useEffect(() => {
-    api.readings().then((r) => setItems(r.readings));
-  }, []);
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [history, purchases] = await Promise.all([api.readings(),api.orders()]);
+      setItems(history.readings);
+      setOrders(purchases.orders);
+    } catch {
+      setError("No pudimos cargar el historial.");
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+
+  async function toggle(id: string, value: boolean) {
+    try {
+      await api.favorite(id, value);
+      setItems(prev => prev.map(r => r.id === id ? {...r, favorite:Number(value)} : r)
+        .sort((a,b) => b.favorite-a.favorite || b.created_at.localeCompare(a.created_at)));
+    } catch { setError("No pudimos guardar el cambio."); }
+  }
 
   return (
-    <div>
+    <div className="space-y-6">
       <h1 className="m3-headline-medium text-primary">Tu historial</h1>
-      <p className="m3-body-large mt-2 text-onSurfaceVariant">
-        Todas las lecturas que ya recibiste.
-      </p>
-      <MdListEl className="mt-8">
-        {items.map((r) => (
-          <MdListItemEl
-            key={r.id}
-            type="button"
-            onClick={() => navigate(`/historial/${r.id}`)}
-          >
-            <div slot="headline" className="m3-title-medium text-onSurface">
-              {r.reading_name}
-            </div>
-            <div slot="supporting-text" className="m3-body-small text-onSurfaceVariant">
-              {new Date(r.created_at).toLocaleDateString("es-AR")}
-            </div>
-          </MdListItemEl>
-        ))}
-      </MdListEl>
-      {!items.length && (
-        <p className="m3-body-large mt-4 text-onSurfaceVariant">
-          Todavía no tenés lecturas guardadas.
-        </p>
-      )}
+      {loading && <p role="status">Cargando pedidos y lecturas…</p>}
+      {error && <p role="alert">{error} <button onClick={load}>Reintentar</button></p>}
+      {!!orders.length && <section>
+        <h2 className="m3-title-large text-tertiary">Mis pedidos</h2>
+        {orders.map(o => <button key={o.id} className="block text-left w-full py-4"
+          onClick={() => navigate(`/pago/estado?order=${o.id}`)}>
+          {o.name} · $ {o.price_ars.toLocaleString("es-AR")} · {o.created_at.slice(0,10)}
+          <span className="block text-primary">{labels[o.status]} →</span>
+        </button>)}
+      </section>}
+      <h2 className="m3-title-large text-tertiary">Lecturas guardadas</h2>
+      {items.map(r => <div key={r.id} className="flex items-center gap-3">
+        <button className="flex-1 text-left" onClick={() => navigate(`/historial/${r.id}`)}>
+          {r.reading_name}
+          <span className="block text-onSurfaceVariant">{new Date(r.created_at.replace(" ","T")+"Z").toLocaleString("es-AR")}</span>
+        </button>
+        <button className="p-3 text-2xl text-tertiary" aria-label={`Favorita · ${r.reading_name}`}
+          aria-pressed={!!r.favorite} onClick={() => toggle(r.id,!r.favorite)}>{r.favorite ? "★" : "☆"}</button>
+      </div>)}
+      {!loading && !error && !items.length && <p>Todavía no tenés lecturas guardadas.</p>}
     </div>
   );
 }
@@ -52,6 +69,8 @@ export function HistoryList() {
 export function HistoryDetail() {
   const { readingId } = useParams<{ readingId: string }>();
   const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [pdfError, setPdfError] = useState(false);
   const [data, setData] = useState<{
     reading_name: string;
     content: {
@@ -64,17 +83,52 @@ export function HistoryDetail() {
 
   useEffect(() => {
     if (!readingId) return;
-    api.reading(readingId).then((r) => setData(r.reading as typeof data));
+    let active = true;
+    setData(null);
+    setError("");
+    api.reading(readingId).then((r) => { if (active) setData(r.reading as typeof data); })
+      .catch(() => { if (active) setError("No pudimos cargar la lectura."); });
+    return () => { active = false; };
   }, [readingId]);
 
+  if (error) return <p role="alert">{error} <button onClick={() => window.location.reload()}>Reintentar</button></p>;
   if (!data) {
     return <p className="m3-body-large text-onSurfaceVariant">Cargando lectura…</p>;
   }
 
   const { content } = data;
+  async function download() {
+    setPdfError(false);
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF();
+      let y = 24;
+      function paragraph(text: string, heading = false) {
+        doc.setFont("times", heading ? "bold" : "normal").setFontSize(heading ? 17 : 12);
+        doc.setTextColor(heading ? "#165448" : "#253832");
+        for (const line of doc.splitTextToSize(text, 166)) {
+          if (y > 275) { doc.addPage(); y = 24; }
+          doc.text(line, 22, y);
+          y += heading ? 9 : 6;
+        }
+        y += 4;
+      }
+      paragraph("MentaTarot", true);
+      paragraph(content.titulo, true);
+      paragraph(content.intro);
+      for (const card of content.cartas) {
+        paragraph(`${card.posicion} — ${card.carta} (${card.orientacion})`, true);
+        paragraph(card.interpretacion);
+      }
+      paragraph(content.cierre);
+      doc.save("MentaTarot.pdf");
+    } catch { setPdfError(true); }
+  }
   return (
     <article className="mx-auto max-w-3xl space-y-6">
       <MdTextButtonEl onClick={() => navigate("/historial")}>← Historial</MdTextButtonEl>
+      <MdTextButtonEl onClick={download}>Descargar PDF</MdTextButtonEl>
+      {pdfError && <p role="alert">No pudimos crear el PDF. Volvé a intentar.</p>}
       <h1 className="m3-display-small text-primary">{content.titulo}</h1>
       <p className="m3-body-medium text-onSurfaceVariant">{data.reading_name}</p>
       <p className="m3-body-large text-onSurfaceVariant">{content.intro}</p>

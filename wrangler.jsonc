@@ -23,8 +23,8 @@
   ],
   "vars": {
     "XAI_MODEL": "grok-4-1-fast",
-    "APP_URL": "https://mentatarot.lcfcndw.workers.dev",
+    "APP_URL": "https://tarot.mentatarot.top",
     "ADMIN_EMAILS": "lcfcndw@gmail.com",
-    "MERCADOPAGO_MOCK": "true"
+    "MERCADOPAGO_MOCK": "false"
   }
 }

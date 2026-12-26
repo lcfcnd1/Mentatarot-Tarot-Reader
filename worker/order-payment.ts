@@ -12,25 +12,20 @@ export async function markOrderPaid(
     .bind(orderId)
     .first<OrderRow>();
   if (!order) return "invalid";
-  if (order.status === "paid" || order.status === "completed" || order.status === "generating") {
-    return "duplicate";
-  }
+  if (order.status !== "pending") return "duplicate";
   if (order.price_ars !== amount) return "invalid";
 
-  const existing = await env.DB.prepare(
-    "SELECT mp_payment_id FROM webhook_events WHERE mp_payment_id = ?",
-  )
-    .bind(paymentId)
-    .first();
-  if (existing) return "duplicate";
-
-  await env.DB.batch([
+  const [result] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE orders SET status = 'paid', mp_payment_id = ?, paid_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`,
-    ).bind(paymentId, orderId),
+      `UPDATE orders SET status = 'paid', mp_payment_id = ?, paid_at = datetime('now'),
+       updated_at = datetime('now'), rejected = 0
+       WHERE id = ? AND status = 'pending' AND NOT EXISTS
+       (SELECT 1 FROM webhook_events WHERE mp_payment_id = ?)`,
+    ).bind(paymentId, orderId, paymentId),
     env.DB.prepare(
-      "INSERT INTO webhook_events (mp_payment_id, order_id) VALUES (?, ?)",
-    ).bind(paymentId, orderId),
+      `INSERT OR IGNORE INTO webhook_events (mp_payment_id, order_id)
+       SELECT mp_payment_id, id FROM orders WHERE id = ? AND mp_payment_id = ?`,
+    ).bind(orderId, paymentId),
   ]);
-  return "ok";
+  return result.meta.changes ? "ok" : "duplicate";
 }

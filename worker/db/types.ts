@@ -37,6 +37,9 @@ export interface OrderRow {
   reading_type_id: string;
   status: "pending" | "paid" | "generating" | "completed" | "failed";
   price_ars: number;
+  snapshot: string | null;
+  rejected: number;
+  updated_at: string;
   answers_json: string;
   mp_preference_id: string | null;
   mp_payment_id: string | null;

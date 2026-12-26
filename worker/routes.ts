@@ -32,7 +32,7 @@ import {
 import {
   cryptoRandomBytes,
   drawSpread,
-  type DrawnCard,
+
 } from "@shared/rider-waite";
 import { generateReading } from "./xai";
 import { isAdminUser } from "./auth/admin";
@@ -268,7 +268,7 @@ app.get("/api/auth/google/callback", async (c) => {
 
 app.get("/api/reading-types", async (c) => {
   const rows = await c.env.DB.prepare(
-    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE active = 1 ORDER BY sort_order",
+    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE archived = 0 AND active = 1 ORDER BY sort_order",
   ).all<Pick<ReadingTypeRow, "id" | "slug" | "name" | "description" | "price_ars" | "card_count">>();
   return c.json({ types: rows.results ?? [] });
 });
@@ -276,7 +276,7 @@ app.get("/api/reading-types", async (c) => {
 app.get("/api/reading-types/:id", async (c) => {
   const id = c.req.param("id");
   const rt = await c.env.DB.prepare(
-    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE id = ? AND active = 1",
+    "SELECT id, slug, name, description, price_ars, card_count FROM reading_types WHERE id = ? AND archived = 0 AND active = 1",
   )
     .bind(id)
     .first();
@@ -314,7 +314,7 @@ app.post("/api/orders", async (c) => {
   if (!body.readingTypeId) return jsonErr("Elegí un tipo de lectura.");
 
   const rt = await c.env.DB.prepare(
-    "SELECT * FROM reading_types WHERE id = ? AND active = 1",
+    "SELECT * FROM reading_types WHERE id = ? AND archived = 0 AND active = 1",
   )
     .bind(body.readingTypeId)
     .first<ReadingTypeRow>();
@@ -344,13 +344,32 @@ app.post("/api/orders", async (c) => {
   });
 
   await c.env.DB.prepare(
-    `INSERT INTO orders (id, user_id, reading_type_id, status, price_ars, answers_json, mp_preference_id)
-     VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+    `INSERT INTO orders (id, user_id, reading_type_id, status, price_ars, answers_json, mp_preference_id, snapshot)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
   )
-    .bind(orderId, user.id, rt.id, rt.price_ars, answersJson, preferenceId)
+    .bind(orderId, user.id, rt.id, rt.price_ars, answersJson, preferenceId, JSON.stringify({
+      id: rt.id, name: rt.name, card_count: rt.card_count, prompt_template: rt.prompt_template,
+    }))
     .run();
 
   return c.json({ orderId, checkoutUrl: initPoint });
+});
+
+function visibleStatus(order: OrderRow) {
+  if (order.status === "pending" && order.rejected) return "rejected";
+  if (order.status === "generating" && Date.parse(order.updated_at.replace(" ", "T") + "Z") <= Date.now() - 120000) return "failed";
+  return order.status;
+}
+
+app.get("/api/orders", async (c) => {
+  const user = requireUser(c);
+  if (user instanceof Response) return user;
+  const rows = await c.env.DB.prepare(
+    `SELECT id, created_at, updated_at, status, rejected, price_ars,
+     json_extract(snapshot, '$.name') AS name FROM orders
+     WHERE user_id = ? AND status != 'completed' ORDER BY created_at DESC`
+  ).bind(user.id).all<OrderRow>();
+  return c.json({ orders: rows.results.map(o => ({ ...o, status: visibleStatus(o) })) });
 });
 
 app.get("/api/orders/:id", async (c) => {
@@ -374,7 +393,7 @@ app.get("/api/orders/:id", async (c) => {
   return c.json({
     order: {
       id: order.id,
-      status: order.status,
+      status: visibleStatus(order),
       price_ars: order.price_ars,
       reading_id: reading?.id ?? null,
     },
@@ -443,6 +462,10 @@ app.post("/api/webhooks/mercadopago", async (c) => {
   }
 
   const payment = await fetchMercadoPagoPayment(c.env, dataId);
+  if (payment.status === "rejected" || payment.status === "cancelled") {
+    await c.env.DB.prepare("UPDATE orders SET rejected = 1 WHERE id = ? AND status = 'pending'")
+      .bind(payment.external_reference).run();
+  }
   if (payment.status !== "approved") return c.json({ ok: true });
 
   const orderId = payment.external_reference;
@@ -468,7 +491,8 @@ app.post("/api/orders/:id/generate", async (c) => {
     return jsonErr("Pedido no encontrado.", 404);
   }
 
-  if (order.status !== "paid" && order.status !== "failed") {
+  if (visibleStatus(order) === "generating") return jsonErr("Tu lectura está en proceso.", 409);
+  if (order.status !== "paid" && visibleStatus(order) !== "failed") {
     if (order.status === "completed") {
       const existing = await c.env.DB.prepare(
         "SELECT id, cards_json, content_json FROM readings WHERE order_id = ?",
@@ -488,53 +512,18 @@ app.post("/api/orders/:id/generate", async (c) => {
     return jsonErr("El pago todavía no se confirmó.", 402);
   }
 
-  const existingReading = await c.env.DB.prepare(
-    "SELECT * FROM readings WHERE order_id = ?",
-  )
-    .bind(orderId)
-    .first<{
-      id: string;
-      cards_json: string;
-      content_json: string;
-    }>();
-  if (existingReading) {
-    return c.json({
-      reading: {
-        id: existingReading.id,
-        cards: JSON.parse(existingReading.cards_json) as unknown,
-        content: JSON.parse(existingReading.content_json) as unknown,
-      },
-    });
-  }
-
-  await c.env.DB.prepare(
-    "UPDATE orders SET status = 'generating', updated_at = datetime('now') WHERE id = ?",
-  )
-    .bind(orderId)
-    .run();
-
-  const rt = await c.env.DB.prepare(
-    "SELECT * FROM reading_types WHERE id = ?",
-  )
-    .bind(order.reading_type_id)
-    .first<ReadingTypeRow>();
-  if (!rt) return jsonErr("Tipo de lectura inválido.", 500);
-
-  const answers = JSON.parse(order.answers_json) as Record<string, string>;
-  const randomBytes = cryptoRandomBytes(512);
-  let cards: DrawnCard[];
-  try {
-    cards = drawSpread(rt.card_count, randomBytes);
-  } catch (e) {
-    await c.env.DB.prepare(
-      "UPDATE orders SET status = 'failed', updated_at = datetime('now') WHERE id = ?",
-    )
-      .bind(orderId)
-      .run();
-    throw e;
-  }
+  const attempt = crypto.randomUUID();
+  const claim = await c.env.DB.prepare(
+    `UPDATE orders SET status = 'generating', generation_id = ?, updated_at = datetime('now')
+     WHERE id = ? AND paid_at IS NOT NULL AND (status IN ('paid','failed')
+       OR (status = 'generating' AND updated_at <= datetime('now','-2 minutes')))`,
+  ).bind(attempt, orderId).run();
+  if (!claim.meta.changes) return jsonErr("Consultá el estado de tu lectura.", 409);
 
   try {
+    const rt: ReadingTypeRow = JSON.parse(order.snapshot ?? "null");
+    const answers = JSON.parse(order.answers_json) as Record<string, string>;
+    const cards = drawSpread(rt.card_count, cryptoRandomBytes(512));
     const content = await generateReading(c.env, {
       promptTemplate: rt.prompt_template,
       answers,
@@ -543,29 +532,30 @@ app.post("/api/orders/:id/generate", async (c) => {
     });
 
     const readingId = crypto.randomUUID();
-    await c.env.DB.batch([
+    const [saved] = await c.env.DB.batch([
       c.env.DB.prepare(
         `INSERT INTO readings (id, order_id, user_id, reading_type_id, cards_json, content_json)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ? FROM orders WHERE id = ? AND generation_id = ?`,
       ).bind(
         readingId,
         orderId,
         user.id,
         rt.id,
         JSON.stringify(cards),
-        JSON.stringify(content),
+        JSON.stringify(content), orderId, attempt,
       ),
       c.env.DB.prepare(
-        "UPDATE orders SET status = 'completed', updated_at = datetime('now') WHERE id = ?",
-      ).bind(orderId),
+        "UPDATE orders SET status = 'completed', generation_id = NULL, updated_at = datetime('now') WHERE id = ? AND generation_id = ?",
+      ).bind(orderId, attempt),
     ]);
 
+    if (!saved.meta.changes) return jsonErr("Consultá el estado de tu lectura.", 409);
     return c.json({ reading: { id: readingId, cards, content } });
   } catch {
     await c.env.DB.prepare(
-      "UPDATE orders SET status = 'paid', updated_at = datetime('now') WHERE id = ?",
+      "UPDATE orders SET status = 'failed', generation_id = NULL, updated_at = datetime('now') WHERE id = ? AND generation_id = ?",
     )
-      .bind(orderId)
+      .bind(orderId, attempt)
       .run();
     return jsonErr(
       "No pudimos completar tu lectura. Podés intentar de nuevo sin volver a pagar.",
@@ -580,16 +570,26 @@ app.get("/api/readings", async (c) => {
   const user = userOrRes;
 
   const rows = await c.env.DB.prepare(
-    `SELECT r.id, r.created_at, r.order_id, rt.name as reading_name
+    `SELECT r.id, r.favorite, r.created_at, r.order_id, json_extract(o.snapshot, '$.name') as reading_name
      FROM readings r
-     JOIN reading_types rt ON rt.id = r.reading_type_id
+     JOIN orders o ON o.id = r.order_id
      WHERE r.user_id = ?
-     ORDER BY r.created_at DESC`,
+     ORDER BY r.favorite DESC, r.created_at DESC`,
   )
     .bind(user.id)
     .all();
 
   return c.json({ readings: rows.results ?? [] });
+});
+
+app.put("/api/readings/:id/favorite", async (c) => {
+  const user = requireUser(c);
+  if (user instanceof Response) return user;
+  const { favorite } = await c.req.json();
+  if (typeof favorite !== "boolean") return jsonErr("Valor inválido.");
+  const result = await c.env.DB.prepare("UPDATE readings SET favorite = ? WHERE id = ? AND user_id = ?")
+    .bind(Number(favorite), c.req.param("id"), user.id).run();
+  return result.meta.changes ? c.json({ ok: true }) : jsonErr("Lectura no encontrada.", 404);
 });
 
 app.get("/api/readings/:id", async (c) => {
@@ -598,8 +598,8 @@ app.get("/api/readings/:id", async (c) => {
   const user = userOrRes;
 
   const row = await c.env.DB.prepare(
-    `SELECT r.*, rt.name as reading_name FROM readings r
-     JOIN reading_types rt ON rt.id = r.reading_type_id
+    `SELECT r.*, json_extract(o.snapshot, '$.name') as reading_name FROM readings r
+     JOIN orders o ON o.id = r.order_id
      WHERE r.id = ? AND r.user_id = ?`,
   )
     .bind(c.req.param("id"), user.id)
@@ -622,11 +622,22 @@ app.get("/api/readings/:id", async (c) => {
 const admin = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 admin.use("*", authMiddleware);
 
+admin.get("/stats", async (c) => {
+  const user = requireAdmin(c);
+  if (user instanceof Response) return user;
+  const stats = await c.env.DB.prepare(`SELECT count(paid_at) sales,
+    coalesce(sum(price_ars) FILTER (WHERE paid_at IS NOT NULL),0) revenue,
+    count(*) FILTER (WHERE status = 'pending' AND rejected = 0) pending,
+    count(*) FILTER (WHERE status = 'failed' OR (status = 'generating' AND updated_at <= datetime('now','-2 minutes'))) failed
+    FROM orders`).first();
+  return c.json(stats);
+});
+
 admin.get("/reading-types", async (c) => {
   const u = requireAdmin(c);
   if (u instanceof Response) return u;
   const rows = await c.env.DB.prepare(
-    "SELECT * FROM reading_types ORDER BY sort_order",
+    "SELECT * FROM reading_types WHERE archived = 0 ORDER BY sort_order",
   ).all<ReadingTypeRow>();
   return c.json({ types: rows.results ?? [] });
 });
@@ -713,6 +724,7 @@ admin.post("/reading-types/:id/fields", async (c) => {
   const u = requireAdmin(c);
   if (u instanceof Response) return u;
   const body = (await c.req.json()) as Partial<FormFieldRow>;
+  if (body.field_type === "select") return jsonErr("Usá texto, texto largo o fecha.");
   const id = crypto.randomUUID();
   const typeId = c.req.param("id");
   const max = await c.env.DB.prepare(
@@ -742,6 +754,7 @@ admin.patch("/fields/:fieldId", async (c) => {
   const u = requireAdmin(c);
   if (u instanceof Response) return u;
   const body = (await c.req.json()) as Record<string, unknown>;
+  if (body.field_type === "select") return jsonErr("Usá texto, texto largo o fecha.");
   const id = c.req.param("fieldId");
   const allowed = [
     "field_type",

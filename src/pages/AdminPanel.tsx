@@ -48,7 +48,8 @@ export function AdminPanel() {
   const [tab, setTab] = useState(0);
   const [creating, setCreating] = useState(false);
 
-  if (!user?.isAdmin) return <Navigate to="/lecturas" replace />;
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof api.admin.stats>>>();
+  const [error, setError] = useState("");
 
   const load = async () => {
     const res = await api.admin.listTypes();
@@ -56,14 +57,17 @@ export function AdminPanel() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    if (!user?.isAdmin) return;
+    load().catch(() => setError("No pudimos cargar las lecturas."));
+    api.admin.stats().then(setStats).catch(() => setError("No pudimos cargar las estadísticas."));
+  }, [user?.isAdmin]);
 
   useEffect(() => {
     if (!selected) return;
     api.admin.fields(selected).then((r) => setFields(r.fields as FieldRow[]));
   }, [selected]);
 
+  if (!user?.isAdmin) return <Navigate to="/lecturas" replace />;
   const selectedType = types.find((t) => t.id === selected);
 
   const saveType = async (e: FormEvent) => {
@@ -83,6 +87,15 @@ export function AdminPanel() {
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="m3-headline-medium text-primary">Administración</h1>
+      {error && <p role="alert">{error}</p>}
+      {stats && <dl className="grid grid-cols-2 gap-5 mt-6 md:grid-cols-4">
+        {Object.entries({
+          Ventas: stats.sales,
+          "Ingresos brutos": stats.revenue.toLocaleString("es-AR", {style:"currency",currency:"ARS"}),
+          "Pagos pendientes": stats.pending,
+          "Lecturas fallidas": stats.failed,
+        }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd className="m3-title-large text-primary">{value}</dd></div>)}
+      </dl>}
       <div className="mt-8 grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
           <MdFilledTonalButtonEl className="w-full" onClick={() => setCreating((v) => !v)}>
@@ -396,8 +409,6 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
       label,
       field_type,
       required: 1,
-      options_json:
-        field_type === "select" ? JSON.stringify(["Opción 1", "Opción 2"]) : null,
     });
     setLabel("");
     onAdded();
@@ -422,9 +433,6 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
           </MdSelectOptionEl>
           <MdSelectOptionEl value="date">
             <span slot="headline">Fecha</span>
-          </MdSelectOptionEl>
-          <MdSelectOptionEl value="select">
-            <span slot="headline">Selección</span>
           </MdSelectOptionEl>
         </M3Select>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { TarotCard } from "../components/tarot/TarotCard";
 import {
   MdFilledCardEl,
@@ -28,16 +28,29 @@ export function ReadingSession() {
 
   useEffect(() => {
     if (!orderId) return;
-    (async () => {
+    let cancelled = false;
+    setCards([]);
+    setContent(null);
+    setRevealed(0);
+    setPhase("draw");
+    setError("");
+    const timer = window.setTimeout(async () => {
       try {
         const { reading } = await api.generate(orderId);
+        if (cancelled) return;
         setCards(reading.cards as Card[]);
         setContent(reading.content as Content);
       } catch (e) {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.status === 409) {
+          navigate(`/pago/estado?order=${orderId}`, {replace:true});
+          return;
+        }
         setError(e instanceof Error ? e.message : "No pudimos generar la lectura.");
       }
-    })();
-  }, [orderId]);
+    }, 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [orderId, navigate]);
 
   useEffect(() => {
     if (revealed >= cards.length && cards.length > 0) {

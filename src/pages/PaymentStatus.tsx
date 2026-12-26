@@ -12,50 +12,54 @@ import {
 export function PaymentStatus() {
   const [params] = useSearchParams();
   const orderId = params.get("order");
-  const [status, setStatus] = useState<string>("pending");
-  const [readingId, setReadingId] = useState<string | null>(null);
+  const failedReturn = params.get("resultado") === "fallido";
+  const [message, setMessage] = useState("");
+  const [retry, setRetry] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId || !/^[a-zA-Z0-9_-]+$/.test(orderId)) { setMessage("Falta el número de pedido."); return; }
     let cancelled = false;
+    let timer: number;
+    const until = Date.now() + 125000;
+    setMessage("");
     const poll = async () => {
       try {
         const { order } = await api.order(orderId);
         if (cancelled) return;
-        setStatus(order.status);
-        if (order.reading_id) setReadingId(order.reading_id);
-        if (order.status === "paid" || order.status === "completed") {
-          navigate(`/lecturas/tirada/${orderId}`, { replace: true });
+        if (order.status === "rejected") {
+          setMessage("Mercado Pago rechazó o canceló el pago. Podés volver al catálogo.");
+          return;
         }
-      } catch {
-        /* retry */
+        if (["paid", "completed", "failed"].includes(order.status)) {
+          navigate(`/lecturas/tirada/${order.id}`, { replace: true });
+          return;
+        }
+        if (failedReturn && order.status === "pending" && !retry) {
+          setMessage("El pago no se completó. Podés consultar el estado de nuevo o volver al catálogo.");
+          return;
+        }
+        if (Date.now() >= until) {
+          setMessage("Seguimos esperando la confirmación. Revisá Mis pedidos antes de volver a pagar.");
+          return;
+        }
+        timer = window.setTimeout(poll, 2500);
+      } catch (err) {
+        if (!cancelled) setMessage(err instanceof Error ? err.message : "No pudimos consultar el pedido.");
       }
     };
     poll();
-    const id = setInterval(poll, 2500);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [orderId, navigate]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [orderId, navigate, retry, failedReturn]);
 
   return (
-    <div className="mx-auto max-w-md text-center">
-      <h1 className="m3-headline-medium text-primary">Confirmando pago</h1>
-      <p className="m3-body-large mt-4 text-onSurfaceVariant">
-        Estamos verificando tu pago con Mercado Pago. No cierres esta pantalla.
-      </p>
-      <MdLinearProgressEl className="mt-8" indeterminate />
-      <p className="m3-body-medium mt-6 text-onSurfaceVariant">Estado: {status}</p>
-      {readingId && (
-        <MdFilledTonalButtonEl
-          className="mt-8"
-          onClick={() => navigate(`/historial/${readingId}`)}
-        >
-          Ver lectura
-        </MdFilledTonalButtonEl>
-      )}
+    <div className="mx-auto max-w-md text-center space-y-6">
+      <h1 className="m3-headline-medium text-primary">Estado del pedido</h1>
+      <p role="status">{message || "Estamos verificando tu pedido. Podés retomarlo desde el historial."}</p>
+      {!message && <MdLinearProgressEl indeterminate />}
+      {message && orderId && <MdFilledButtonEl onClick={() => setRetry(n => n+1)}>Volver a consultar</MdFilledButtonEl>}
+      <MdFilledTonalButtonEl onClick={() => navigate("/historial")}>Mis pedidos</MdFilledTonalButtonEl>
+      <MdFilledTonalButtonEl onClick={() => navigate("/lecturas")}>Catálogo</MdFilledTonalButtonEl>
     </div>
   );
 }

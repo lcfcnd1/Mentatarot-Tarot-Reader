@@ -10,7 +10,7 @@
     "test": "vitest run --config vitest.unit.config.ts && vitest run --config vitest.config.ts",
     "test:watch": "vitest",
     "db:migrate:local": "wrangler d1 migrations apply mentatarot-db --local",
-    "db:seed:local": "wrangler d1 execute mentatarot-db --local --file=./scripts/seed.sql",
+    "db:seed:local": "npm run db:migrate:local",
     "wrangler:types": "wrangler types",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
@@ -19,11 +19,11 @@
     "@lit/react": "^1.0.8",
     "@material/web": "^2.2.0",
     "hono": "^4.11.3",
+    "jspdf": "^4.2.1",
     "lit": "^3.3.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "react-router-dom": "^7.11.0",
-    "three": "^0.188.0"
+    "react-router-dom": "^7.11.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.17.1",
@@ -31,7 +31,6 @@
     "@cloudflare/workers-types": "^4.20251225.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^5.1.2",
     "autoprefixer": "^10.4.23",
     "playwright": "^1.49.1",

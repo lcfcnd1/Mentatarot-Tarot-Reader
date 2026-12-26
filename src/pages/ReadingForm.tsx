@@ -4,13 +4,11 @@ import { api } from "../lib/api";
 import {
   M3DateField,
   M3FormError,
-  M3Select,
   M3TextField,
   MdFilterChipEl,
   MdChipSetEl,
   MdFilledButtonEl,
   MdCircularProgressEl,
-  MdSelectOptionEl,
   MdTextButtonEl,
 } from "../material/mwc";
 
@@ -20,7 +18,6 @@ type Field = {
   label: string;
   placeholder: string | null;
   required: boolean;
-  options: string[] | null;
 };
 
 export function ReadingForm() {
@@ -94,26 +91,6 @@ export function ReadingForm() {
                 onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
                 supportingText={f.placeholder ?? undefined}
               />
-            );
-          }
-          if (f.field_type === "select") {
-            return (
-              <M3Select
-                key={f.id}
-                label={f.label + (f.required ? " *" : "")}
-                required={f.required}
-                value={answers[f.id] ?? ""}
-                onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
-              >
-                <MdSelectOptionEl value="">
-                  <span slot="headline">Elegí una opción</span>
-                </MdSelectOptionEl>
-                {f.options?.map((o) => (
-                  <MdSelectOptionEl key={o} value={o}>
-                    <span slot="headline">{o}</span>
-                  </MdSelectOptionEl>
-                ))}
-              </M3Select>
             );
           }
           if (f.field_type === "date") {

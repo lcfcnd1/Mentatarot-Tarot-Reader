@@ -41,7 +41,7 @@ export async function createCheckoutPreference(
     notification_url: `${base}/api/webhooks/mercadopago`,
     back_urls: {
       success: `${base}/pago/estado?order=${opts.orderId}`,
-      failure: `${base}/pago/estado?order=${opts.orderId}`,
+      failure: `${base}/pago/estado?order=${opts.orderId}&resultado=fallido`,
       pending: `${base}/pago/estado?order=${opts.orderId}`,
     },
     auto_return: "approved",

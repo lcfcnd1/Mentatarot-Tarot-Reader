@@ -58,6 +58,7 @@ ${cardsText}`;
 
   const baseUrl = (env.XAI_BASE_URL || "https://api.x.ai").replace(/\/+$/, "");
   const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+    signal: AbortSignal.timeout(90000),
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -90,6 +91,12 @@ ${cardsText}`;
     throw new Error("La lectura no pudo formatearse correctamente");
   }
 
+  const validText = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  if (!parsed || ![parsed.titulo, parsed.intro, parsed.cierre].every(validText)
+    || !Array.isArray(parsed.cartas) || parsed.cartas.length !== opts.cards.length
+    || !parsed.cartas.every(card => card && [card.posicion, card.carta, card.orientacion, card.interpretacion].every(validText))) {
+    throw new Error("La lectura está incompleta");
+  }
   const blob = JSON.stringify(parsed);
   assertNoBannedMention(blob, "lectura generada");
   return parsed;

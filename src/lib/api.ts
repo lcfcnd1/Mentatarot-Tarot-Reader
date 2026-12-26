@@ -1,3 +1,7 @@
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -9,7 +13,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || "Algo salió mal.");
+    throw new ApiError(data.error || "Algo salió mal.", res.status);
   }
   return data;
 }
@@ -60,9 +64,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ readingTypeId, answers }),
     }),
+  orders: () => request<{ orders: Array<{ id: string; name: string; status: string; price_ars: number; created_at: string }> }>("/api/orders"),
+  favorite: (id: string, favorite: boolean) => request(`/api/readings/${id}/favorite`, {
+    method: "PUT", body: JSON.stringify({ favorite }),
+  }),
   order: (id: string) =>
     request<{ order: { id: string; status: string; reading_id: string | null } }>(
-      `/api/orders/${id}`,
+      `/api/orders/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(10000) },
     ),
   mockPay: (id: string) =>
     request<{ ok: boolean }>(`/api/orders/${id}/mock-pay`, { method: "POST" }),
@@ -72,7 +80,7 @@ export const api = {
       { method: "POST" },
     ),
   readings: () =>
-    request<{ readings: Array<{ id: string; reading_name: string; created_at: string }> }>(
+    request<{ readings: Array<{ id: string; favorite: number; reading_name: string; created_at: string }> }>(
       "/api/readings",
     ),
   reading: (id: string) =>
@@ -80,6 +88,7 @@ export const api = {
       `/api/readings/${id}`,
     ),
   admin: {
+    stats: () => request<{ sales: number; revenue: number; pending: number; failed: number }>("/api/admin/stats"),
     listTypes: () => request<{ types: unknown[] }>("/api/admin/reading-types"),
     patchType: (id: string, body: Record<string, unknown>) =>
       request<{ ok: boolean }>(`/api/admin/reading-types/${id}`, {

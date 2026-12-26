@@ -17,7 +17,7 @@ export default defineConfig({
       "tests/form-validation.test.ts",
       "tests/no-ai-guard.test.ts",
       "tests/mp-signature.test.ts",
-      "tests/generation-failure.test.ts",
+
       "tests/ui-no-ai.test.ts",
     ],
   },

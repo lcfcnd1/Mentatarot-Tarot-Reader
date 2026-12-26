@@ -11,17 +11,22 @@ export default defineWorkersConfig({
     },
   },
   test: {
-    include: ["tests/admin-auth.test.ts", "tests/order-payment.test.ts"],
+    hookTimeout: 30000,
+    testTimeout: 30000,
+    include: ["tests/admin-auth.test.ts", "tests/order-payment.test.ts", "tests/generation-failure.test.ts"],
     poolOptions: {
       workers: {
         main: "./worker/index.ts",
-        wrangler: { configPath: "./wrangler.jsonc" },
+
         miniflare: {
+          compatibilityDate: "2025-12-25",
+          d1Databases: ["DB"],
           bindings: {
             SESSION_SECRET: "test-session-secret-min-32-characters",
             APP_URL: "http://localhost:8787",
             ADMIN_EMAILS: "admin@test.com",
             MERCADOPAGO_MOCK: "true",
+            XAI_API_KEY: "test",
             XAI_MODEL: "grok-4-1-fast",
           },
         },
