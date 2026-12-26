@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import {
+  MdFilledCardEl,
+  MdListEl,
+  MdListItemEl,
+  MdTextButtonEl,
+} from "../material/mwc";
 
 export function HistoryList() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<
     Array<{ id: string; reading_name: string; created_at: string }>
   >([]);
@@ -13,32 +20,38 @@ export function HistoryList() {
 
   return (
     <div>
-      <h1 className="font-display text-3xl text-primary">Tu historial</h1>
-      <p className="mt-2 text-onSurfaceVariant">Todas las lecturas que ya recibiste.</p>
-      <ul className="mt-8 space-y-3">
+      <h1 className="m3-headline-medium text-primary">Tu historial</h1>
+      <p className="m3-body-large mt-2 text-onSurfaceVariant">
+        Todas las lecturas que ya recibiste.
+      </p>
+      <MdListEl className="mt-8">
         {items.map((r) => (
-          <li key={r.id}>
-            <Link
-              to={`/historial/${r.id}`}
-              className="m3-outlined-card flex min-h-12 items-center justify-between"
-            >
-              <span className="font-medium text-onSurface">{r.reading_name}</span>
-              <span className="text-sm text-onSurfaceVariant">
-                {new Date(r.created_at).toLocaleDateString("es-AR")}
-              </span>
-            </Link>
-          </li>
+          <MdListItemEl
+            key={r.id}
+            type="button"
+            onClick={() => navigate(`/historial/${r.id}`)}
+          >
+            <div slot="headline" className="m3-title-medium text-onSurface">
+              {r.reading_name}
+            </div>
+            <div slot="supporting-text" className="m3-body-small text-onSurfaceVariant">
+              {new Date(r.created_at).toLocaleDateString("es-AR")}
+            </div>
+          </MdListItemEl>
         ))}
-        {!items.length && (
-          <p className="text-onSurfaceVariant">Todavía no tenés lecturas guardadas.</p>
-        )}
-      </ul>
+      </MdListEl>
+      {!items.length && (
+        <p className="m3-body-large mt-4 text-onSurfaceVariant">
+          Todavía no tenés lecturas guardadas.
+        </p>
+      )}
     </div>
   );
 }
 
 export function HistoryDetail() {
   const { readingId } = useParams<{ readingId: string }>();
+  const navigate = useNavigate();
   const [data, setData] = useState<{
     reading_name: string;
     content: {
@@ -55,27 +68,25 @@ export function HistoryDetail() {
   }, [readingId]);
 
   if (!data) {
-    return <p className="text-onSurfaceVariant">Cargando lectura…</p>;
+    return <p className="m3-body-large text-onSurfaceVariant">Cargando lectura…</p>;
   }
 
   const { content } = data;
   return (
     <article className="mx-auto max-w-3xl space-y-6">
-      <Link to="/historial" className="text-sm text-primary">
-        ← Historial
-      </Link>
-      <h1 className="font-display text-4xl text-primary">{content.titulo}</h1>
-      <p className="text-sm text-onSurfaceVariant">{data.reading_name}</p>
-      <p className="text-onSurfaceVariant">{content.intro}</p>
+      <MdTextButtonEl onClick={() => navigate("/historial")}>← Historial</MdTextButtonEl>
+      <h1 className="m3-display-small text-primary">{content.titulo}</h1>
+      <p className="m3-body-medium text-onSurfaceVariant">{data.reading_name}</p>
+      <p className="m3-body-large text-onSurfaceVariant">{content.intro}</p>
       {content.cartas.map((block) => (
-        <section key={block.posicion} className="m3-filled-card rounded-m3-lg">
-          <h2 className="font-display text-xl text-tertiary">
+        <MdFilledCardEl key={block.posicion}>
+          <h2 className="m3-title-large text-tertiary">
             {block.posicion} — {block.carta}
           </h2>
-          <p className="mt-3 text-onSurface">{block.interpretacion}</p>
-        </section>
+          <p className="m3-body-large mt-3 text-onSurface">{block.interpretacion}</p>
+        </MdFilledCardEl>
       ))}
-      <p className="text-center text-onSurfaceVariant">{content.cierre}</p>
+      <p className="m3-body-large text-center text-onSurfaceVariant">{content.cierre}</p>
     </article>
   );
 }

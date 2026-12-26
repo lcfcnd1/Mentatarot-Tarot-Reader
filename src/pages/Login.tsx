@@ -3,6 +3,14 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Footer } from "../components/layout/Footer";
+import {
+  M3FormError,
+  M3TextField,
+  MdFilledButtonEl,
+  MdOutlinedButtonEl,
+  MdCircularProgressEl,
+  MdTextButtonEl,
+} from "../material/mwc";
 
 export function Login() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -35,63 +43,73 @@ export function Login() {
   return (
     <div className="flex min-h-dvh flex-col bg-surface px-4 py-8">
       <div className="mx-auto w-full max-w-md flex-1">
-        <Link to="/" className="font-display text-2xl text-primary">
+        <Link to="/" className="m3-headline-small text-primary">
           MentaTarot
         </Link>
-        <h1 className="mt-8 font-display text-3xl text-onSurface">
+        <h1 className="m3-headline-medium mt-8 text-onSurface">
           {mode === "login" ? "Ingresá" : "Creá tu cuenta"}
         </h1>
-        <p className="mt-2 text-sm text-onSurfaceVariant">
+        <p className="m3-body-medium mt-2 text-onSurfaceVariant">
           Necesitás una cuenta para guardar tus lecturas y tu historial.
         </p>
 
-        <form onSubmit={onSubmit} className="mt-8 space-y-4">
+        <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">
           {mode === "register" && (
-            <input
-              className="m3-outlined-field"
-              placeholder="Tu nombre (opcional)"
+            <M3TextField
+              label="Tu nombre (opcional)"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onValueChange={setName}
             />
           )}
-          <input
-            className="m3-outlined-field"
+          <M3TextField
+            label="Email"
             type="email"
             required
-            placeholder="Email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onValueChange={setEmail}
           />
-          <input
-            className="m3-outlined-field"
+          <M3TextField
+            label="Contraseña"
             type="password"
             required
-            minLength={8}
-            placeholder="Contraseña"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onValueChange={setPassword}
+            supportingText="Mínimo 8 caracteres"
           />
-          {error && <p className="text-sm text-red-300">{error}</p>}
-          <button type="submit" className="m3-filled-button w-full" disabled={loading}>
-            {loading ? "Un momento…" : mode === "login" ? "Entrar" : "Registrarme"}
-          </button>
+          <M3FormError message={error} />
+          <MdFilledButtonEl className="w-full" disabled={loading} type="submit">
+            {loading ? (
+              <span className="inline-flex items-center gap-2">
+                <MdCircularProgressEl indeterminate />
+                Un momento…
+              </span>
+            ) : mode === "login" ? (
+              "Entrar"
+            ) : (
+              "Registrarme"
+            )}
+          </MdFilledButtonEl>
         </form>
 
         {googleAuth && (
-          <a href="/api/auth/google" className="m3-outlined-button mt-4 flex w-full">
+          <MdOutlinedButtonEl
+            className="mt-4 w-full"
+            onClick={() => {
+              window.location.href = "/api/auth/google";
+            }}
+          >
             Continuar con Google
-          </a>
+          </MdOutlinedButtonEl>
         )}
 
-        <button
-          type="button"
-          className="mt-6 text-sm text-primary"
+        <MdTextButtonEl
+          className="mt-6"
           onClick={() => setMode(mode === "login" ? "register" : "login")}
         >
           {mode === "login"
             ? "¿No tenés cuenta? Registrate"
             : "¿Ya tenés cuenta? Ingresá"}
-        </button>
+        </MdTextButtonEl>
       </div>
       <Footer />
     </div>

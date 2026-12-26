@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { TarotCard } from "../components/tarot/TarotCard";
+import {
+  MdFilledCardEl,
+  MdFilledTonalButtonEl,
+  MdOutlinedButtonEl,
+  MdCircularProgressEl,
+} from "../material/mwc";
 
 type Card = { name: string; orientation: string };
 type Content = {
@@ -13,6 +19,7 @@ type Content = {
 
 export function ReadingSession() {
   const { orderId } = useParams<{ orderId: string }>();
+  const navigate = useNavigate();
   const [cards, setCards] = useState<Card[]>([]);
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState("");
@@ -42,22 +49,19 @@ export function ReadingSession() {
   if (error) {
     return (
       <div className="mx-auto max-w-lg text-center">
-        <p className="text-red-300">{error}</p>
-        <button
-          type="button"
-          className="m3-tonal-button mt-6"
-          onClick={() => window.location.reload()}
-        >
+        <p className="m3-body-large m3-text-error">{error}</p>
+        <MdFilledTonalButtonEl className="mt-6" onClick={() => window.location.reload()}>
           Reintentar
-        </button>
+        </MdFilledTonalButtonEl>
       </div>
     );
   }
 
   if (!cards.length || !content) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center text-onSurfaceVariant">
-        Barajando el mazo…
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 text-onSurfaceVariant">
+        <MdCircularProgressEl indeterminate />
+        <p className="m3-body-large">Barajando el mazo…</p>
       </div>
     );
   }
@@ -66,8 +70,8 @@ export function ReadingSession() {
     <div className="mx-auto max-w-3xl">
       {phase === "draw" && (
         <>
-          <h1 className="font-display text-center text-3xl text-primary">Tus cartas</h1>
-          <p className="mt-2 text-center text-sm text-onSurfaceVariant">
+          <h1 className="m3-headline-medium text-center text-primary">Tus cartas</h1>
+          <p className="m3-body-medium mt-2 text-center text-onSurfaceVariant">
             Tocá cada carta para revelarla.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-4">
@@ -86,23 +90,25 @@ export function ReadingSession() {
       {phase === "reading" && (
         <article className="space-y-6">
           <header className="text-center">
-            <h1 className="font-display text-4xl text-primary">{content.titulo}</h1>
-            <p className="mt-4 text-onSurfaceVariant">{content.intro}</p>
+            <h1 className="m3-display-small text-primary">{content.titulo}</h1>
+            <p className="m3-body-large mt-4 text-onSurfaceVariant">{content.intro}</p>
           </header>
           {content.cartas.map((block) => (
-            <section key={block.posicion} className="m3-filled-card rounded-m3-lg">
-              <h2 className="font-display text-xl text-tertiary">
+            <MdFilledCardEl key={block.posicion}>
+              <h2 className="m3-title-large text-tertiary">
                 {block.posicion} — {block.carta}{" "}
-                <span className="text-sm text-onSurfaceVariant">({block.orientacion})</span>
+                <span className="m3-body-small text-onSurfaceVariant">({block.orientacion})</span>
               </h2>
-              <p className="mt-3 leading-relaxed text-onSurface">{block.interpretacion}</p>
-            </section>
+              <p className="m3-body-large mt-3 leading-relaxed text-onSurface">
+                {block.interpretacion}
+              </p>
+            </MdFilledCardEl>
           ))}
-          <p className="text-center text-onSurfaceVariant">{content.cierre}</p>
+          <p className="m3-body-large text-center text-onSurfaceVariant">{content.cierre}</p>
           <div className="flex justify-center pt-4">
-            <Link to="/historial" className="m3-outlined-button">
+            <MdOutlinedButtonEl onClick={() => navigate("/historial")}>
               Ir al historial
-            </Link>
+            </MdOutlinedButtonEl>
           </div>
         </article>
       )}

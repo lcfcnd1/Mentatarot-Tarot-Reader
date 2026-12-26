@@ -1,0 +1,69 @@
+/* Navigation rail (desktop): tabs M3 en columna, sin barra inferior */
+.m3-navigation-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 80px;
+  padding: 1rem 0;
+  background: var(--md-sys-color-surface-container-low);
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.m3-navigation-rail md-navigation-tab {
+  --md-navigation-tab-container-height: 56px;
+  width: 56px;
+}
+
+.m3-navigation-rail md-navigation-tab::part(container) {
+  flex-direction: column;
+}
+
+.m3-top-app-bar {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 0 1rem;
+  background: var(--md-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+@media (min-width: 768px) {
+  .m3-top-app-bar {
+    padding: 0 1.5rem;
+  }
+}
+
+md-navigation-bar {
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+md-outlined-card,
+md-filled-card,
+md-elevated-card {
+  display: block;
+  padding: 1rem;
+  border-radius: var(--md-sys-shape-corner-medium, 12px);
+}
+
+md-filled-button,
+md-filled-tonal-button,
+md-outlined-button,
+md-text-button {
+  width: auto;
+}
+
+.m3-stretch-button md-filled-button,
+.m3-stretch-button md-outlined-button,
+.m3-stretch-button md-filled-tonal-button {
+  width: 100%;
+}
+
+md-outlined-text-field,
+md-outlined-select {
+  width: 100%;
+}

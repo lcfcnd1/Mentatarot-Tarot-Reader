@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import { MdFilledCardEl, MdOutlinedButtonEl } from "../material/mwc";
 
 export function Account() {
   const { user, refresh } = useAuth();
@@ -14,22 +15,22 @@ export function Account() {
 
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="font-display text-3xl text-primary">Tu cuenta</h1>
-      <dl className="m3-filled-card mt-8 space-y-4">
-        <h2>
-          <dt className="text-xs text-onSurfaceVariant">Email</dt>
-          <dd className="text-lg text-onSurface">{user?.email}</dd>
-        </h2>
+      <h1 className="m3-headline-medium text-primary">Tu cuenta</h1>
+      <MdFilledCardEl className="mt-8 space-y-4">
+        <div>
+          <p className="m3-label-medium text-onSurfaceVariant">Email</p>
+          <p className="m3-title-large text-onSurface">{user?.email}</p>
+        </div>
         {user?.name && (
-          <h2>
-            <dt className="text-xs text-onSurfaceVariant">Nombre</dt>
-            <dd className="text-lg text-onSurface">{user.name}</dd>
-          </h2>
+          <div>
+            <p className="m3-label-medium text-onSurfaceVariant">Nombre</p>
+            <p className="m3-title-large text-onSurface">{user.name}</p>
+          </div>
         )}
-      </dl>
-      <button type="button" className="m3-outlined-button mt-8 w-full" onClick={logout}>
+      </MdFilledCardEl>
+      <MdOutlinedButtonEl className="mt-8 w-full" onClick={logout}>
         Cerrar sesión
-      </button>
+      </MdOutlinedButtonEl>
     </div>
   );
 }

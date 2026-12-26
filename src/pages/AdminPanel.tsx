@@ -2,6 +2,23 @@ import { FormEvent, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import {
+  M3FormError,
+  M3Select,
+  M3TextField,
+  MdDividerEl,
+  MdFilledButtonEl,
+  MdFilledCardEl,
+  MdFilledTonalButtonEl,
+  MdIconButtonEl,
+  MdOutlinedButtonEl,
+  MdOutlinedCardEl,
+  MdPrimaryTabEl,
+  MdSelectOptionEl,
+  MdSwitchEl,
+  MdSymbol,
+  MdTabsEl,
+} from "../material/mwc";
 
 type ReadingType = {
   id: string;
@@ -28,7 +45,7 @@ export function AdminPanel() {
   const [types, setTypes] = useState<ReadingType[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [fields, setFields] = useState<FieldRow[]>([]);
-  const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [tab, setTab] = useState(0);
   const [creating, setCreating] = useState(false);
 
   if (!user?.isAdmin) return <Navigate to="/lecturas" replace />;
@@ -65,28 +82,25 @@ export function AdminPanel() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="font-display text-3xl text-primary">Administración</h1>
+      <h1 className="m3-headline-medium text-primary">Administración</h1>
       <div className="mt-8 grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-2">
-          <button
-            type="button"
-            className="m3-tonal-button w-full"
-            onClick={() => setCreating((v) => !v)}
-          >
+          <MdFilledTonalButtonEl className="w-full" onClick={() => setCreating((v) => !v)}>
             {creating ? "Cancelar" : "Nueva lectura"}
-          </button>
+          </MdFilledTonalButtonEl>
           {types.map((t) => (
-            <button
+            <MdOutlinedButtonEl
               key={t.id}
-              type="button"
-              className={`m3-outlined-card w-full text-left ${selected === t.id ? "border-primary" : ""}`}
+              className={`h-auto w-full flex-col items-start gap-1 rounded-xl py-3 text-left ${
+                selected === t.id ? "ring-2 ring-primary" : ""
+              }`}
               onClick={() => setSelected(t.id)}
             >
-              <p className="font-medium">{t.name}</p>
-              <p className="text-xs text-onSurfaceVariant">
+              <span className="m3-title-medium">{t.name}</span>
+              <span className="m3-body-small font-normal text-onSurfaceVariant">
                 {t.active ? "Activa" : "Inactiva"}
-              </p>
-            </button>
+              </span>
+            </MdOutlinedButtonEl>
           ))}
         </aside>
 
@@ -96,175 +110,169 @@ export function AdminPanel() {
               await load();
               setCreating(false);
               setSelected(id);
-              setTab("edit");
+              setTab(0);
             }}
           />
         ) : selectedType ? (
           <div>
-            <div className="flex gap-2">
-              {(["edit", "preview"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  data-active={tab === t}
-                  className="m3-filter-chip"
-                  onClick={() => setTab(t)}
-                >
-                  {t === "edit" ? "Editor" : "Vista previa"}
-                </button>
-              ))}
-            </div>
+            <MdTabsEl
+              activeTabIndex={tab}
+              onChange={(e: Event) => {
+                const target = e.target as HTMLElement & { activeTabIndex: number };
+                setTab(target.activeTabIndex);
+              }}
+            >
+              <MdPrimaryTabEl>Editor</MdPrimaryTabEl>
+              <MdPrimaryTabEl>Vista previa</MdPrimaryTabEl>
+            </MdTabsEl>
+            <MdDividerEl className="my-2" />
 
-            {tab === "edit" ? (
-              <form onSubmit={saveType} className="mt-6 space-y-4">
-                <input
-                  className="m3-outlined-field"
+            {tab === 0 ? (
+              <form onSubmit={saveType} className="mt-4 flex flex-col gap-4">
+                <M3TextField
+                  label="Nombre"
                   value={selectedType.name}
-                  onChange={(e) =>
+                  onValueChange={(name) =>
                     setTypes((ts) =>
-                      ts.map((x) =>
-                        x.id === selectedType.id ? { ...x, name: e.target.value } : x,
-                      ),
+                      ts.map((x) => (x.id === selectedType.id ? { ...x, name } : x)),
                     )
                   }
                 />
-                <textarea
-                  className="m3-outlined-field min-h-[80px]"
+                <M3TextField
+                  label="Descripción"
+                  type="textarea"
+                  rows={3}
                   value={selectedType.description}
-                  onChange={(e) =>
+                  onValueChange={(description) =>
                     setTypes((ts) =>
                       ts.map((x) =>
-                        x.id === selectedType.id
-                          ? { ...x, description: e.target.value }
-                          : x,
+                        x.id === selectedType.id ? { ...x, description } : x,
                       ),
                     )
                   }
                 />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <input
+                  <M3TextField
+                    label="Precio (ARS)"
                     type="number"
-                    className="m3-outlined-field"
-                    value={selectedType.price_ars}
-                    onChange={(e) =>
+                    value={String(selectedType.price_ars)}
+                    onValueChange={(v) =>
                       setTypes((ts) =>
                         ts.map((x) =>
                           x.id === selectedType.id
-                            ? { ...x, price_ars: Number(e.target.value) }
+                            ? { ...x, price_ars: Number(v) || 0 }
                             : x,
                         ),
                       )
                     }
                   />
-                  <input
+                  <M3TextField
+                    label="Cantidad de cartas"
                     type="number"
-                    className="m3-outlined-field"
-                    value={selectedType.card_count}
-                    onChange={(e) =>
+                    value={String(selectedType.card_count)}
+                    onValueChange={(v) =>
                       setTypes((ts) =>
                         ts.map((x) =>
                           x.id === selectedType.id
-                            ? { ...x, card_count: Number(e.target.value) }
+                            ? { ...x, card_count: Number(v) || 0 }
                             : x,
                         ),
                       )
                     }
                   />
                 </div>
-                <label className="flex items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedType.active)}
-                    onChange={(e) =>
+                <label className="flex items-center gap-3 m3-body-medium">
+                  <MdSwitchEl
+                    selected={Boolean(selectedType.active)}
+                    onInput={(e: Event) => {
+                      const el = e.target as HTMLInputElement & { selected: boolean };
+                      const checked = el.selected;
                       setTypes((ts) =>
                         ts.map((x) =>
                           x.id === selectedType.id
-                            ? { ...x, active: e.target.checked ? 1 : 0 }
+                            ? { ...x, active: checked ? 1 : 0 }
                             : x,
                         ),
-                      )
-                    }
+                      );
+                    }}
                   />
                   Activa en catálogo
                 </label>
-                <label className="block">
-                  <span className="text-sm text-onSurfaceVariant">Guía de interpretación</span>
-                  <textarea
-                    className="m3-outlined-field mt-2 min-h-[160px] font-mono text-sm"
-                    value={selectedType.prompt_template}
-                    onChange={(e) =>
-                      setTypes((ts) =>
-                        ts.map((x) =>
-                          x.id === selectedType.id
-                            ? { ...x, prompt_template: e.target.value }
-                            : x,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <button type="submit" className="m3-filled-button">
-                  Guardar lectura
-                </button>
+                <M3TextField
+                  label="Guía de interpretación"
+                  type="textarea"
+                  rows={8}
+                  value={selectedType.prompt_template}
+                  onValueChange={(prompt_template) =>
+                    setTypes((ts) =>
+                      ts.map((x) =>
+                        x.id === selectedType.id ? { ...x, prompt_template } : x,
+                      ),
+                    )
+                  }
+                />
+                <MdFilledButtonEl type="submit">Guardar lectura</MdFilledButtonEl>
 
-                <h2 className="pt-8 font-display text-xl text-tertiary">Campos del formulario</h2>
+                <h2 className="m3-headline-small pt-6 text-tertiary">Campos del formulario</h2>
                 <ul className="space-y-3">
                   {fields.map((f) => (
-                    <li key={f.id} className="m3-outlined-card">
-                      <p className="font-medium">{f.label}</p>
-                      <p className="text-xs text-onSurfaceVariant">
-                        {f.field_type} {f.required ? "· obligatorio" : ""}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className="m3-tonal-button min-h-10 px-3 text-xs"
-                          onClick={() =>
-                            api.admin.moveField(f.id, "up").then(() =>
-                              api.admin.fields(selected!).then((r) =>
-                                setFields(r.fields as FieldRow[]),
-                              ),
-                            )
-                          }
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="m3-tonal-button min-h-10 px-3 text-xs"
-                          onClick={() =>
-                            api.admin.moveField(f.id, "down").then(() =>
-                              api.admin.fields(selected!).then((r) =>
-                                setFields(r.fields as FieldRow[]),
-                              ),
-                            )
-                          }
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          className="m3-outlined-button min-h-10 px-3 text-xs"
-                          onClick={() =>
-                            api.admin
-                              .patchField(f.id, { required: f.required ? 0 : 1 })
-                              .then(() => api.admin.fields(selected!).then((r) => setFields(r.fields as FieldRow[])))
-                          }
-                        >
-                          {f.required ? "Opcional" : "Obligatorio"}
-                        </button>
-                        <button
-                          type="button"
-                          className="m3-outlined-button min-h-10 px-3 text-xs text-red-300"
-                          onClick={() =>
-                            api.admin.deleteField(f.id).then(() =>
-                              api.admin.fields(selected!).then((r) => setFields(r.fields as FieldRow[])),
-                            )
-                          }
-                        >
-                          Eliminar
-                        </button>
-                      </div>
+                    <li key={f.id}>
+                      <MdOutlinedCardEl>
+                        <p className="m3-title-medium">{f.label}</p>
+                        <p className="m3-body-small text-onSurfaceVariant">
+                          {f.field_type} {f.required ? "· obligatorio" : ""}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <MdIconButtonEl
+                            aria-label="Subir campo"
+                            onClick={() =>
+                              api.admin.moveField(f.id, "up").then(() =>
+                                api.admin.fields(selected!).then((r) =>
+                                  setFields(r.fields as FieldRow[]),
+                                ),
+                              )
+                            }
+                          >
+                            <MdSymbol name="arrow_upward" />
+                          </MdIconButtonEl>
+                          <MdIconButtonEl
+                            aria-label="Bajar campo"
+                            onClick={() =>
+                              api.admin.moveField(f.id, "down").then(() =>
+                                api.admin.fields(selected!).then((r) =>
+                                  setFields(r.fields as FieldRow[]),
+                                ),
+                              )
+                            }
+                          >
+                            <MdSymbol name="arrow_downward" />
+                          </MdIconButtonEl>
+                          <MdOutlinedButtonEl
+                            onClick={() =>
+                              api.admin
+                                .patchField(f.id, { required: f.required ? 0 : 1 })
+                                .then(() =>
+                                  api.admin.fields(selected!).then((r) =>
+                                    setFields(r.fields as FieldRow[]),
+                                  ),
+                                )
+                            }
+                          >
+                            {f.required ? "Opcional" : "Obligatorio"}
+                          </MdOutlinedButtonEl>
+                          <MdOutlinedButtonEl
+                            onClick={() =>
+                              api.admin.deleteField(f.id).then(() =>
+                                api.admin.fields(selected!).then((r) =>
+                                  setFields(r.fields as FieldRow[]),
+                                ),
+                              )
+                            }
+                          >
+                            Eliminar
+                          </MdOutlinedButtonEl>
+                        </div>
+                      </MdOutlinedCardEl>
                     </li>
                   ))}
                 </ul>
@@ -280,7 +288,9 @@ export function AdminPanel() {
             )}
           </div>
         ) : (
-          <p className="text-onSurfaceVariant">Elegí un tipo de lectura para editar.</p>
+          <p className="m3-body-large text-onSurfaceVariant">
+            Elegí un tipo de lectura para editar.
+          </p>
         )}
       </div>
     </div>
@@ -343,48 +353,36 @@ function NewReadingTypeForm({ onCreated }: { onCreated: (id: string) => void }) 
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
-      <h2 className="font-display text-2xl text-primary">Nueva lectura</h2>
-      <input
-        className="m3-outlined-field"
-        placeholder="Nombre de la lectura"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <textarea
-        className="m3-outlined-field min-h-[80px]"
-        placeholder="Descripción para el catálogo"
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <h2 className="m3-headline-small text-primary">Nueva lectura</h2>
+      <M3TextField label="Nombre de la lectura" value={name} onValueChange={setName} />
+      <M3TextField
+        label="Descripción para el catálogo"
+        type="textarea"
+        rows={3}
         value={description}
-        onChange={(e) => setDescription(e.target.value)}
+        onValueChange={setDescription}
       />
       <div className="grid gap-4 sm:grid-cols-2">
-        <input
+        <M3TextField label="Precio en ARS" type="number" value={price} onValueChange={setPrice} />
+        <M3TextField
+          label="Cantidad de cartas"
           type="number"
-          className="m3-outlined-field"
-          placeholder="Precio en ARS"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-        />
-        <input
-          type="number"
-          className="m3-outlined-field"
-          placeholder="Cantidad de cartas"
           value={cardCount}
-          onChange={(e) => setCardCount(e.target.value)}
+          onValueChange={setCardCount}
         />
       </div>
-      <label className="block">
-        <span className="text-sm text-onSurfaceVariant">Guía de interpretación</span>
-        <textarea
-          className="m3-outlined-field mt-2 min-h-[160px] font-mono text-sm"
-          value={guide}
-          onChange={(e) => setGuide(e.target.value)}
-        />
-      </label>
-      {error && <p className="text-sm text-red-300">{error}</p>}
-      <button type="submit" className="m3-filled-button" disabled={saving}>
+      <M3TextField
+        label="Guía de interpretación"
+        type="textarea"
+        rows={8}
+        value={guide}
+        onValueChange={setGuide}
+      />
+      <M3FormError message={error} />
+      <MdFilledButtonEl type="submit" disabled={saving}>
         {saving ? "Creando…" : "Crear lectura"}
-      </button>
+      </MdFilledButtonEl>
     </form>
   );
 }
@@ -393,8 +391,7 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
   const [label, setLabel] = useState("");
   const [field_type, setFieldType] = useState("text");
 
-  const submit = async (e: { preventDefault: () => void }) => {
-    e.preventDefault();
+  const submit = async () => {
     await api.admin.createField(typeId, {
       label,
       field_type,
@@ -407,60 +404,58 @@ function AddFieldForm({ typeId, onAdded }: { typeId: string; onAdded: () => void
   };
 
   return (
-    // <div> en vez de <form>: está dentro del <form> de edición y los formularios
-    // anidados son HTML inválido (el navegador descarta el interno y el control de envío
-    // terminaba enviando el formulario externo, recargando la página).
-    <div
-      className="mt-4 flex flex-wrap gap-2"
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
-          e.preventDefault();
-          if (label.trim()) void submit(e);
-        }
-      }}
-    >
-      <input
-        className="m3-outlined-field min-w-[200px] flex-1"
-        placeholder="Etiqueta del campo"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-      />
-      <select
-        className="m3-outlined-field w-auto"
-        value={field_type}
-        onChange={(e) => setFieldType(e.target.value)}
-      >
-        <option value="text">Texto</option>
-        <option value="textarea">Párrafo</option>
-        <option value="date">Fecha</option>
-        <option value="select">Selección</option>
-      </select>
-      <button
+    <div className="mt-4 flex flex-wrap items-end gap-2">
+      <div className="min-w-[200px] flex-1">
+        <M3TextField
+          label="Etiqueta del campo"
+          value={label}
+          onValueChange={setLabel}
+        />
+      </div>
+      <div className="w-full sm:w-48">
+        <M3Select label="Tipo" value={field_type} onValueChange={setFieldType}>
+          <MdSelectOptionEl value="text">
+            <span slot="headline">Texto</span>
+          </MdSelectOptionEl>
+          <MdSelectOptionEl value="textarea">
+            <span slot="headline">Párrafo</span>
+          </MdSelectOptionEl>
+          <MdSelectOptionEl value="date">
+            <span slot="headline">Fecha</span>
+          </MdSelectOptionEl>
+          <MdSelectOptionEl value="select">
+            <span slot="headline">Selección</span>
+          </MdSelectOptionEl>
+        </M3Select>
+      </div>
+      <MdFilledTonalButtonEl
         type="button"
-        className="m3-tonal-button"
-        onClick={(e) => {
-          if (label.trim()) void submit(e);
+        onClick={() => {
+          if (label.trim()) void submit();
         }}
       >
         Agregar campo
-      </button>
+      </MdFilledTonalButtonEl>
     </div>
   );
 }
 
 function PreviewForm({ fields, name }: { fields: FieldRow[]; name: string }) {
   return (
-    <div className="mt-6 m3-filled-card rounded-m3-lg">
-      <h2 className="font-display text-2xl text-primary">{name}</h2>
-      <div className="mt-6 space-y-4">
+    <MdFilledCardEl className="mt-6">
+      <h2 className="m3-headline-small text-primary">{name}</h2>
+      <div className="mt-6 flex flex-col gap-4">
         {fields.map((f) => (
-          <label key={f.id} className="block text-sm">
-            {f.label}
-            {f.required ? " *" : ""}
-            <input className="m3-outlined-field mt-1" disabled placeholder={f.placeholder ?? ""} />
-          </label>
+          <M3TextField
+            key={f.id}
+            label={f.label + (f.required ? " *" : "")}
+            disabled
+            value=""
+            supportingText={f.placeholder ?? undefined}
+            onValueChange={() => {}}
+          />
         ))}
       </div>
-    </div>
+    </MdFilledCardEl>
   );
 }

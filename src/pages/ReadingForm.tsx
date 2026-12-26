@@ -1,6 +1,18 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import {
+  M3DateField,
+  M3FormError,
+  M3Select,
+  M3TextField,
+  MdFilterChipEl,
+  MdChipSetEl,
+  MdFilledButtonEl,
+  MdCircularProgressEl,
+  MdSelectOptionEl,
+  MdTextButtonEl,
+} from "../material/mwc";
 
 type Field = {
   id: string;
@@ -51,70 +63,93 @@ export function ReadingForm() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <Link to="/lecturas" className="text-sm text-primary">
-        ← Volver al catálogo
-      </Link>
-      <h1 className="mt-4 font-display text-3xl text-primary">{name}</h1>
-      <p className="mt-2 text-sm text-onSurfaceVariant">Contanos un poco para enfocar la tirada.</p>
+      <MdTextButtonEl onClick={() => navigate("/lecturas")}>← Volver al catálogo</MdTextButtonEl>
+      <h1 className="m3-headline-medium mt-4 text-primary">{name}</h1>
+      <p className="m3-body-medium mt-2 text-onSurfaceVariant">
+        Contanos un poco para enfocar la tirada.
+      </p>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <MdChipSetEl className="mt-4">
         {types.map((t) => (
-          <Link
+          <MdFilterChipEl
             key={t.id}
-            to={`/lecturas/${t.id}`}
-            data-active={t.id === typeId}
-            className="m3-filter-chip"
-          >
-            {t.name}
-          </Link>
+            label={t.name}
+            selected={t.id === typeId}
+            onClick={() => navigate(`/lecturas/${t.id}`)}
+          />
         ))}
-      </div>
+      </MdChipSetEl>
 
-      <form onSubmit={onSubmit} className="mt-8 space-y-5">
-        {fields.map((f) => (
-          <label key={f.id} className="block">
-            <span className="mb-2 block text-sm text-onSurface">
-              {f.label}
-              {f.required && " *"}
-            </span>
-            {f.field_type === "textarea" ? (
-              <textarea
-                className="m3-outlined-field min-h-[120px]"
+      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-5">
+        {fields.map((f) => {
+          if (f.field_type === "textarea") {
+            return (
+              <M3TextField
+                key={f.id}
+                label={f.label + (f.required ? " *" : "")}
+                type="textarea"
+                rows={4}
                 required={f.required}
-                placeholder={f.placeholder ?? undefined}
                 value={answers[f.id] ?? ""}
-                onChange={(e) => setAnswers((a) => ({ ...a, [f.id]: e.target.value }))}
+                onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
+                supportingText={f.placeholder ?? undefined}
               />
-            ) : f.field_type === "select" ? (
-              <select
-                className="m3-outlined-field"
+            );
+          }
+          if (f.field_type === "select") {
+            return (
+              <M3Select
+                key={f.id}
+                label={f.label + (f.required ? " *" : "")}
                 required={f.required}
                 value={answers[f.id] ?? ""}
-                onChange={(e) => setAnswers((a) => ({ ...a, [f.id]: e.target.value }))}
+                onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
               >
-                <option value="">Elegí una opción</option>
+                <MdSelectOptionEl value="">
+                  <span slot="headline">Elegí una opción</span>
+                </MdSelectOptionEl>
                 {f.options?.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
+                  <MdSelectOptionEl key={o} value={o}>
+                    <span slot="headline">{o}</span>
+                  </MdSelectOptionEl>
                 ))}
-              </select>
-            ) : (
-              <input
-                className="m3-outlined-field"
-                type={f.field_type === "date" ? "date" : "text"}
+              </M3Select>
+            );
+          }
+          if (f.field_type === "date") {
+            return (
+              <M3DateField
+                key={f.id}
+                label={f.label + (f.required ? " *" : "")}
                 required={f.required}
-                placeholder={f.placeholder ?? undefined}
                 value={answers[f.id] ?? ""}
-                onChange={(e) => setAnswers((a) => ({ ...a, [f.id]: e.target.value }))}
+                onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
               />
-            )}
-          </label>
-        ))}
-        {error && <p className="text-sm text-red-300">{error}</p>}
-        <button type="submit" className="m3-filled-button w-full" disabled={loading}>
-          {loading ? "Preparando pago…" : "Ir al pago"}
-        </button>
+            );
+          }
+          return (
+            <M3TextField
+              key={f.id}
+              label={f.label + (f.required ? " *" : "")}
+              type="text"
+              required={f.required}
+              value={answers[f.id] ?? ""}
+              onValueChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))}
+              supportingText={f.placeholder ?? undefined}
+            />
+          );
+        })}
+        <M3FormError message={error} />
+        <MdFilledButtonEl className="w-full" disabled={loading} type="submit">
+          {loading ? (
+            <span className="inline-flex items-center gap-2">
+              <MdCircularProgressEl indeterminate />
+              Preparando pago…
+            </span>
+          ) : (
+            "Ir al pago"
+          )}
+        </MdFilledButtonEl>
       </form>
     </div>
   );

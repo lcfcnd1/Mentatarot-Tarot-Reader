@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
+import {
+  MdFilledButtonEl,
+  MdFilledTonalButtonEl,
+  MdOutlinedCardEl,
+  MdLinearProgressEl,
+  M3FormError,
+} from "../material/mwc";
 
 export function PaymentStatus() {
   const [params] = useSearchParams();
@@ -35,15 +42,19 @@ export function PaymentStatus() {
 
   return (
     <div className="mx-auto max-w-md text-center">
-      <h1 className="font-display text-3xl text-primary">Confirmando pago</h1>
-      <p className="mt-4 text-onSurfaceVariant">
+      <h1 className="m3-headline-medium text-primary">Confirmando pago</h1>
+      <p className="m3-body-large mt-4 text-onSurfaceVariant">
         Estamos verificando tu pago con Mercado Pago. No cierres esta pantalla.
       </p>
-      <p className="mt-6 text-sm text-onSurfaceVariant">Estado: {status}</p>
+      <MdLinearProgressEl className="mt-8" indeterminate />
+      <p className="m3-body-medium mt-6 text-onSurfaceVariant">Estado: {status}</p>
       {readingId && (
-        <Link to={`/historial/${readingId}`} className="m3-tonal-button mt-8 inline-flex">
+        <MdFilledTonalButtonEl
+          className="mt-8"
+          onClick={() => navigate(`/historial/${readingId}`)}
+        >
           Ver lectura
-        </Link>
+        </MdFilledTonalButtonEl>
       )}
     </div>
   );
@@ -66,15 +77,15 @@ export function MockPayment() {
   };
 
   return (
-    <div className="mx-auto max-w-md rounded-m3-lg border border-dashed border-tertiary bg-surfaceContainerLow p-6 text-center">
-      <h1 className="font-display text-2xl text-tertiary">Modo desarrollo</h1>
-      <p className="mt-3 text-sm text-onSurfaceVariant">
+    <MdOutlinedCardEl className="mx-auto max-w-md text-center">
+      <h1 className="m3-headline-small text-tertiary">Modo desarrollo</h1>
+      <p className="m3-body-medium mt-3 text-onSurfaceVariant">
         Simulación de pago local. En producción esto no está disponible.
       </p>
-      {error && <p className="mt-2 text-red-300">{error}</p>}
-      <button type="button" className="m3-filled-button mt-6" onClick={confirm}>
+      <M3FormError message={error} />
+      <MdFilledButtonEl className="mt-6" onClick={confirm}>
         Simular pago aprobado
-      </button>
-    </div>
+      </MdFilledButtonEl>
+    </MdOutlinedCardEl>
   );
 }
