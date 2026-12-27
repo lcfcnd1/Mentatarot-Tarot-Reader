@@ -61,7 +61,7 @@ describe("sección Ayuda", () => {
     ]) {
       expect(help).toContain(step);
     }
-    expect(help).toContain("https://wa.me/54342639716");
+    expect(help).toContain("https://wa.me/543426397163");
     expect(help).toContain('target="_blank"');
     expect(help).toContain('rel="noopener noreferrer"');
     expect(help.toLowerCase()).not.toContain("rioplatense");

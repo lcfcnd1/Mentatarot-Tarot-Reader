@@ -4,7 +4,7 @@ import {
   MdSymbol,
 } from "../material/mwc";
 
-const WHATSAPP_URL = "https://wa.me/54342639716";
+const WHATSAPP_URL = "https://wa.me/543426397163";
 
 const STEPS: { icon: string; title: string; body: string }[] = [
   {
