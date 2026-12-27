@@ -1,6 +1,6 @@
 # MentaTarot
 
-Lecturas de tarot Rider-Waite en español rioplatense. Stack: **Cloudflare Workers** + **D1** + SPA **React**, pagos **Mercado Pago**, interpretación vía API xAI (solo servidor).
+Lecturas de tarot Rider-Waite personalizadas. Stack: **Cloudflare Workers** + **D1** + SPA **React**, pagos **Mercado Pago**, interpretación vía API xAI (solo servidor).
 
 ## Arquitectura
 

@@ -17,6 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/lecturas", label: "Lecturas", icon: "auto_stories" },
   { path: "/historial", label: "Historial", icon: "history" },
   { path: "/cuenta", label: "Cuenta", icon: "account_circle" },
+  { path: "/ayuda", label: "Ayuda", icon: "help" },
 ];
 
 export function AppShell() {

@@ -302,3 +302,27 @@ body {
     box-shadow: none;
   }
 }
+/* Botón de contacto por WhatsApp (enlace real con rel seguro) */
+.m3-whatsapp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 24px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-family: var(--m3-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.00625rem;
+  text-decoration: none;
+}
+.m3-whatsapp-button:hover {
+  filter: brightness(1.06);
+}
+.m3-whatsapp-button:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}

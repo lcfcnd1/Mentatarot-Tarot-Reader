@@ -9,6 +9,7 @@ import { PaymentStatus, MockPayment } from "./pages/PaymentStatus";
 import { ReadingSession } from "./pages/ReadingSession";
 import { HistoryList, HistoryDetail } from "./pages/History";
 import { Account } from "./pages/Account";
+import { Help } from "./pages/Help";
 import { AdminPanel } from "./pages/AdminPanel";
 
 export default function InnerRoutes() {
@@ -31,6 +32,7 @@ export default function InnerRoutes() {
         <Route path="/historial" element={<HistoryList />} />
         <Route path="/historial/:readingId" element={<HistoryDetail />} />
         <Route path="/cuenta" element={<Account />} />
+        <Route path="/ayuda" element={<Help />} />
         <Route path="/admin" element={<AdminPanel />} />
       </Route>
     </Routes>

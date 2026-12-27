@@ -20,6 +20,7 @@ export default defineConfig({
       "tests/mp-signature.test.ts",
 
       "tests/ui-no-ai.test.ts",
+      "tests/meta-help.test.ts",
     ],
   },
 });
